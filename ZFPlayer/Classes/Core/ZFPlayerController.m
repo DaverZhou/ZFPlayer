@@ -52,6 +52,7 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 @property (nonatomic, weak) UIWindow *playbackWindow;
 @property (nonatomic, assign) NSUInteger scrollPlayRequest;
 @property (nonatomic, assign) BOOL audioInterrupted;
+@property (nonatomic, assign) BOOL pausingForAudioInterruption;
 @property (nonatomic, assign) BOOL resumeAfterInterruption;
 
 - (nullable NSURL *)assetURLForIndexPath:(NSIndexPath *)indexPath;
@@ -192,6 +193,9 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
     
     self.currentPlayerManager.playerPlayStateChanged = ^(id  _Nonnull asset, ZFPlayerPlaybackState playState) {
         @zf_strongify(self)
+        if (asset == self.currentPlayerManager && playState == ZFPlayerPlayStatePaused && !self.pausingForAudioInterruption) {
+            self.resumeAfterInterruption = NO;
+        }
         if (self.playerPlayStateChanged) self.playerPlayStateChanged(asset, playState);
         if ([self.controlView respondsToSelector:@selector(videoPlayer:playStateChanged:)]) {
             [self.controlView videoPlayer:self playStateChanged:playState];
@@ -326,7 +330,11 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
                 if (self.isPauseByEvent) {
                     objc_setAssociatedObject(self, @selector(isPauseByEvent), @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
                 }
-                if (self.currentPlayerManager.isPlaying) [self.currentPlayerManager pause];
+                if (self.currentPlayerManager.isPlaying) {
+                    self.pausingForAudioInterruption = YES;
+                    [self.currentPlayerManager pause];
+                    self.pausingForAudioInterruption = NO;
+                }
             } else if (type == AVAudioSessionInterruptionTypeEnded && self.audioInterrupted) {
                 self.audioInterrupted = NO;
                 self.resumeAfterInterruption &= (options & AVAudioSessionInterruptionOptionShouldResume) != 0;
@@ -548,32 +556,18 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 @implementation ZFPlayerController (ZFPlayerPlaybackControl)
 
 - (void)playTheNext {
-    if (self.assetURLs.count > 0) {
-        NSInteger index = self.currentPlayIndex + 1;
-        if (index >= self.assetURLs.count) return;
-        NSURL *assetURL = [self.assetURLs objectAtIndex:index];
-        self.assetURL = assetURL;
-        self.currentPlayIndex = [self.assetURLs indexOfObject:assetURL];
-    }
+    if (self.currentPlayIndex < NSIntegerMax) [self playTheIndex:self.currentPlayIndex + 1];
 }
 
 - (void)playThePrevious {
-    if (self.assetURLs.count > 0) {
-        NSInteger index = self.currentPlayIndex - 1;
-        if (index < 0) return;
-        NSURL *assetURL = [self.assetURLs objectAtIndex:index];
-        self.assetURL = assetURL;
-        self.currentPlayIndex = [self.assetURLs indexOfObject:assetURL];
-    }
+    if (self.currentPlayIndex > 0) [self playTheIndex:self.currentPlayIndex - 1];
 }
 
 - (void)playTheIndex:(NSInteger)index {
-    if (self.assetURLs.count > 0) {
-        if (index >= self.assetURLs.count) return;
-        NSURL *assetURL = [self.assetURLs objectAtIndex:index];
-        self.assetURL = assetURL;
-        self.currentPlayIndex = index;
-    }
+    NSArray<NSURL *> *URLs = self.assetURLs;
+    if (index < 0 || (NSUInteger)index >= URLs.count) return;
+    self.currentPlayIndex = index;
+    self.assetURL = URLs[index];
 }
 
 - (void)stop {

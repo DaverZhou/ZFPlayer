@@ -129,12 +129,13 @@ static NSString *const kPresentationSize         = @"presentationSize";
     if (self) {
         _scalingMode = ZFPlayerScalingModeAspectFit;
         _shouldAutoPlay = YES;
+        _volume = 1;
     }
     return self;
 }
 
 - (void)prepareToPlay {
-    if (!_assetURL) return;
+    if (!_assetURL || _isPreparedToPlay) return;
     _isPreparedToPlay = YES;
     [self initializePlayer];
     if (self.shouldAutoPlay) {
@@ -179,6 +180,7 @@ static NSString *const kPresentationSize         = @"presentationSize";
     self.seekTime = 0;
     self.isBuffering = NO;
     [_playerItemKVO safelyRemoveAllObservers];
+    _isPlaying = NO;
     self.loadState = ZFPlayerLoadStateUnknown;
     self.playState = ZFPlayerPlayStatePlayStopped;
     if (self.player.rate != 0) [self.player pause];
@@ -190,7 +192,6 @@ static NSString *const kPresentationSize         = @"presentationSize";
     _timeObserver = nil;
     if (_itemEndObserver) [[NSNotificationCenter defaultCenter] removeObserver:_itemEndObserver];
     _itemEndObserver = nil;
-    _isPlaying = NO;
     _player = nil;
     _assetURL = nil;
     _playerItem = nil;
@@ -199,6 +200,8 @@ static NSString *const kPresentationSize         = @"presentationSize";
     self->_totalTime = 0;
     self->_bufferTime = 0;
     self.isReadyToPlay = NO;
+    [self.imageGenerator cancelAllCGImageGeneration];
+    self.imageGenerator = nil;
     if (pendingSeek) dispatch_async(dispatch_get_main_queue(), ^{ pendingSeek(NO); });
 }
 
@@ -246,6 +249,7 @@ static NSString *const kPresentationSize         = @"presentationSize";
 }
 
 - (UIImage *)thumbnailImageAtCurrentTime {
+    if (!self.playerItem || !self.imageGenerator) return nil;
     CMTime expectedTime = self.playerItem.currentTime;
     CGImageRef cgImage = NULL;
     
@@ -259,17 +263,23 @@ static NSString *const kPresentationSize         = @"presentationSize";
         cgImage = [self.imageGenerator copyCGImageAtTime:expectedTime actualTime:NULL error:NULL];
     }
     
+    if (!cgImage) return nil;
     UIImage *image = [UIImage imageWithCGImage:cgImage];
+    CGImageRelease(cgImage);
     return image;
 }
 
-- (void)thumbnailImageAtCurrentTime:(void(^)(UIImage *))handler {
-    CMTime expectedTime = self.playerItem.currentTime;
-    [self.imageGenerator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:expectedTime]] completionHandler:^(CMTime requestedTime, CGImageRef  _Nullable image, CMTime actualTime, AVAssetImageGeneratorResult result, NSError * _Nullable error) {
-        if (handler) {
-            UIImage *finalImage = [UIImage imageWithCGImage:image];
-            handler(finalImage);
-        }
+- (void)thumbnailImageAtCurrentTime:(void (^)(UIImage * _Nullable))handler {
+    if (!handler) return;
+    AVPlayerItem *item = self.playerItem;
+    AVAssetImageGenerator *generator = self.imageGenerator;
+    if (!item || !generator) {
+        dispatch_async(dispatch_get_main_queue(), ^{ handler(nil); });
+        return;
+    }
+    [generator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:item.currentTime]]
+                                    completionHandler:^(CMTime requestedTime, CGImageRef image, CMTime actualTime, AVAssetImageGeneratorResult result, NSError *error) {
+        handler(image ? [UIImage imageWithCGImage:image] : nil);
     }];
 }
 
@@ -302,6 +312,8 @@ static NSString *const kPresentationSize         = @"presentationSize";
     _asset = [AVURLAsset URLAssetWithURL:self.assetURL options:self.requestHeader];
     _playerItem = [AVPlayerItem playerItemWithAsset:_asset];
     _player = [AVPlayer playerWithPlayerItem:_playerItem];
+    _player.volume = _volume;
+    _player.muted = _muted;
     _imageGenerator = [AVAssetImageGenerator assetImageGeneratorWithAsset:_asset];
 
     [self enableAudioTracks:YES inPlayerItem:_playerItem];
@@ -394,7 +406,9 @@ static NSString *const kPresentationSize         = @"presentationSize";
     _itemEndObserver = [[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:self.playerItem queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification * _Nonnull note) {
         @zf_strongify(self)
         if (!self || self.playerItem != observedItem) return;
+        self->_isPlaying = NO;
         self.playState = ZFPlayerPlayStatePlayStopped;
+        if (self.playerItem != observedItem) return;
         if (self.playerDidToEnd) self.playerDidToEnd(self);
     }];
 }
@@ -417,21 +431,20 @@ static NSString *const kPresentationSize         = @"presentationSize";
                     [self seekToTime:time completionHandler:completion];
                 }
                 if (self.isPlaying) [self play];
-                self.player.muted = self.muted;
                 NSArray *loadedRanges = self.playerItem.seekableTimeRanges;
                 if (loadedRanges.count > 0) {
                     if (self.playerPlayTimeChanged) self.playerPlayTimeChanged(self, self.currentTime, self.totalTime);
                 }
             } else if (self.player.currentItem.status == AVPlayerItemStatusFailed) {
-                self.playState = ZFPlayerPlayStatePlayFailed;
+                NSError *error = self.playerItem.error;
                 self->_isPlaying = NO;
                 void (^pendingSeek)(BOOL) = self.pendingSeekCompletion;
                 self.pendingSeekCompletion = nil;
                 self.hasPendingSeek = NO;
                 self.seekTime = 0;
                 if (pendingSeek) dispatch_async(dispatch_get_main_queue(), ^{ pendingSeek(NO); });
-                NSError *error = self.player.currentItem.error;
-                if (self.playerPlayFailed) self.playerPlayFailed(self, error);
+                self.playState = ZFPlayerPlayStatePlayFailed;
+                if (object == self.playerItem && self.playerPlayFailed) self.playerPlayFailed(self, error);
             }
         } else if ([keyPath isEqualToString:kPlaybackBufferEmpty]) {
             // When the buffer is empty

@@ -23,34 +23,6 @@
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
-#import "ZFLandscapeWindow.h"
-#import "ZFLandscapeRotationManager.h"
-
-API_AVAILABLE(ios(13.0)) @implementation UIViewController (ZFPlayerFixSafeArea)
-
-/// Hook
-- (void)zf_setContentOverlayInsets:(UIEdgeInsets)insets andLeftMargin:(CGFloat)leftMargin rightMargin:(CGFloat)rightMargin {
-    UIWindow *otherWindow = self.viewIfLoaded.window;
-    UIWindow *keyWindow = nil;
-    for (UIWindow *window in otherWindow.windowScene.windows) {
-        if (window.isKeyWindow) {
-            keyWindow = window;
-            break;
-        }
-    }
-    if ([keyWindow isKindOfClass:ZFLandscapeWindow.class] && otherWindow != nil) {
-        ZFLandscapeRotationManager *manager = ((ZFLandscapeWindow *)keyWindow).rotationManager;
-        UIWindow *superviewWindow = manager.containerView.window;
-        if (superviewWindow != otherWindow) {
-            [self zf_setContentOverlayInsets:insets andLeftMargin:leftMargin rightMargin:rightMargin];
-        }
-    } else {
-        [self zf_setContentOverlayInsets:insets andLeftMargin:leftMargin rightMargin:rightMargin];
-    }
-}
-
-@end
-
 @implementation UITabBarController (ZFPlayerRotation)
 
 + (void)initialize {
@@ -66,19 +38,6 @@ API_AVAILABLE(ios(13.0)) @implementation UIViewController (ZFPlayerFixSafeArea)
             [self hookClass:self.class originalSelector:originalSelector swizzledSelector:swizzledSelector];
         }
         
-        double systemVersion = [UIDevice currentDevice].systemVersion.doubleValue;
-        if (systemVersion >= 13.0 && systemVersion < 16.0) {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wundeclared-selector"
-            /// _setContentOverlayInsets:andLeftMargin:rightMargin:
-            NSData *data = [NSData.alloc initWithBase64EncodedString:@"X3NldENvbnRlbnRPdmVybGF5SW5zZXRzOmFuZExlZnRNYXJnaW46cmlnaHRNYXJnaW46" options:kNilOptions];
-            NSString *method = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-            SEL originalSelector = NSSelectorFromString(method);
-#pragma clang diagnostic pop
-            SEL swizzledSelector = @selector(zf_setContentOverlayInsets:andLeftMargin:rightMargin:);
-            
-            [self hookClass:UIViewController.class originalSelector:originalSelector swizzledSelector:swizzledSelector];
-        }
     });
 }
 

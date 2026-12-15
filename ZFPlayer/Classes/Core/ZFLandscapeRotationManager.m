@@ -125,10 +125,7 @@
         if (scene && self.window.windowScene != scene) self.window.windowScene = scene;
     }
     self.disableAnimations = !animated;
-    
-    if ([UIDevice currentDevice].systemVersion.doubleValue < 16.0) {
-        [self interfaceOrientation:UIInterfaceOrientationUnknown completion:nil];
-    }
+
     [self interfaceOrientation:orientation completion:completion];
 }
 

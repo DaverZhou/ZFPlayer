@@ -27,6 +27,7 @@
 @interface ZFPlayerNotification ()
 
 @property (nonatomic, weak) UIWindowScene *windowScene;
+@property (nonatomic, assign) BOOL observingNotifications;
 @property (nonatomic, assign) ZFPlayerBackgroundState backgroundState;
 @property (nonatomic, copy) void (^audioInterruptionHandler)(AVAudioSessionInterruptionType, AVAudioSessionInterruptionOptions);
 
@@ -35,6 +36,8 @@
 @implementation ZFPlayerNotification
 
 - (void)addNotification {
+    if (self.observingNotifications) return;
+    self.observingNotifications = YES;
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(audioSessionRouteChangeNotification:)
                                                  name:AVAudioSessionRouteChangeNotification
@@ -63,6 +66,7 @@
 }
 
 - (void)removeNotification {
+    self.observingNotifications = NO;
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVAudioSessionRouteChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UISceneWillDeactivateNotification object:nil];
