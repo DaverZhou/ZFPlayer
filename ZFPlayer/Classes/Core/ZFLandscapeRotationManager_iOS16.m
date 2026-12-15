@@ -36,13 +36,8 @@
 
 - (void)setNeedsUpdateOfSupportedInterfaceOrientations {
     if (@available(iOS 16.0, *)) {
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 160000
-        [UIApplication.sharedApplication.keyWindow.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+        [self.containerView.window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
         [self.window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
-#else
-        [(id)UIApplication.sharedApplication.keyWindow.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
-        [(id)self.window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
-#endif
     }
 }
 
@@ -53,7 +48,7 @@
     
     UIWindow *sourceWindow = self.containerView.window;
     CGRect sourceFrame = [self.containerView convertRect:self.containerView.bounds toView:sourceWindow];
-    CGRect screenBounds = UIScreen.mainScreen.bounds;
+    CGRect screenBounds = sourceWindow ? sourceWindow.bounds : self.window.bounds;
     CGFloat maxSize = MAX(screenBounds.size.width, screenBounds.size.height);
     CGFloat minSize = MIN(screenBounds.size.width, screenBounds.size.height);
   
@@ -97,7 +92,7 @@
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
     }
-    [UIView animateWithDuration:0.3 animations:^{
+    [UIView animateWithDuration:self.disableAnimations ? 0 : 0.3 animations:^{
         if (toOrientation == UIInterfaceOrientationPortrait) {
             [self.contentView setTransform:rotationTransform];
             self.contentView.frame = sourceFrame;
@@ -110,6 +105,10 @@
     } completion:^(BOOL finished) {
         if (self.disableAnimations) {
             [CATransaction commit];
+        }
+        if (self.currentOrientation != toOrientation) {
+            if (completion) completion();
+            return;
         }
         self.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         if (toOrientation == UIInterfaceOrientationPortrait) {

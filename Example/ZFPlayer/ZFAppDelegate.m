@@ -9,6 +9,13 @@
 #import "ZFAppDelegate.h"
 #import <AVFoundation/AVFoundation.h>
 #import <ZFPlayer/ZFLandscapeRotationManager.h>
+@interface ZFSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
+@end
+
+@implementation ZFSceneDelegate
+@end
+
 @implementation ZFAppDelegate
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {

@@ -88,6 +88,9 @@ static NSString *const kPresentationSize         = @"presentationSize";
 }
 @property (nonatomic, strong) AVPlayerLayer *playerLayer;
 @property (nonatomic, assign) BOOL isBuffering;
+@property (nonatomic, assign) NSUInteger seekRequest;
+@property (nonatomic, assign) BOOL hasPendingSeek;
+@property (nonatomic, copy) void (^pendingSeekCompletion)(BOOL);
 @property (nonatomic, assign) BOOL isReadyToPlay;
 @property (nonatomic, strong) AVAssetImageGenerator *imageGenerator;
 
@@ -126,12 +129,13 @@ static NSString *const kPresentationSize         = @"presentationSize";
     if (self) {
         _scalingMode = ZFPlayerScalingModeAspectFit;
         _shouldAutoPlay = YES;
+        _volume = 1;
     }
     return self;
 }
 
 - (void)prepareToPlay {
-    if (!_assetURL) return;
+    if (!_assetURL || _isPreparedToPlay) return;
     _isPreparedToPlay = YES;
     [self initializePlayer];
     if (self.shouldAutoPlay) {
@@ -142,8 +146,11 @@ static NSString *const kPresentationSize         = @"presentationSize";
 }
 
 - (void)reloadPlayer {
-    self.seekTime = self.currentTime;
-    [self prepareToPlay];
+    NSURL *URL = self.assetURL;
+    NSTimeInterval time = self.currentTime;
+    [self stop];
+    self.seekTime = time;
+    self.assetURL = URL;
 }
 
 - (void)play {
@@ -166,19 +173,25 @@ static NSString *const kPresentationSize         = @"presentationSize";
 }
 
 - (void)stop {
+    self.seekRequest++;
+    void (^pendingSeek)(BOOL) = self.pendingSeekCompletion;
+    self.pendingSeekCompletion = nil;
+    self.hasPendingSeek = NO;
+    self.seekTime = 0;
+    self.isBuffering = NO;
     [_playerItemKVO safelyRemoveAllObservers];
+    _isPlaying = NO;
     self.loadState = ZFPlayerLoadStateUnknown;
     self.playState = ZFPlayerPlayStatePlayStopped;
     if (self.player.rate != 0) [self.player pause];
     [_playerItem cancelPendingSeeks];
     [_asset cancelLoading];
-    [self.player removeTimeObserver:_timeObserver];
+    if (_timeObserver) [self.player removeTimeObserver:_timeObserver];
     [self.player replaceCurrentItemWithPlayerItem:nil];
     self.presentationSize = CGSizeZero;
     _timeObserver = nil;
-    [[NSNotificationCenter defaultCenter] removeObserver:_itemEndObserver name:AVPlayerItemDidPlayToEndTimeNotification object:self.playerItem];
+    if (_itemEndObserver) [[NSNotificationCenter defaultCenter] removeObserver:_itemEndObserver];
     _itemEndObserver = nil;
-    _isPlaying = NO;
     _player = nil;
     _assetURL = nil;
     _playerItem = nil;
@@ -187,6 +200,9 @@ static NSString *const kPresentationSize         = @"presentationSize";
     self->_totalTime = 0;
     self->_bufferTime = 0;
     self.isReadyToPlay = NO;
+    [self.imageGenerator cancelAllCGImageGeneration];
+    self.imageGenerator = nil;
+    if (pendingSeek) dispatch_async(dispatch_get_main_queue(), ^{ pendingSeek(NO); });
 }
 
 - (void)replay {
@@ -200,17 +216,40 @@ static NSString *const kPresentationSize         = @"presentationSize";
 }
 
 - (void)seekToTime:(NSTimeInterval)time completionHandler:(void (^ __nullable)(BOOL finished))completionHandler {
-    if (self.totalTime > 0) {
-        [_player.currentItem cancelPendingSeeks];
-        int32_t timeScale = _player.currentItem.asset.duration.timescale;
-        CMTime seekTime = CMTimeMakeWithSeconds(time, timeScale);
-        [_player seekToTime:seekTime toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:completionHandler];
-    } else {
-        self.seekTime = time;
+    NSUInteger request = ++self.seekRequest;
+    void (^previousSeek)(BOOL) = self.pendingSeekCompletion;
+    self.pendingSeekCompletion = nil;
+    self.hasPendingSeek = NO;
+    if (previousSeek) dispatch_async(dispatch_get_main_queue(), ^{ previousSeek(NO); });
+
+    AVPlayerItem *item = self.playerItem;
+    if (!isfinite(time) || time < 0 || !item || item.status == AVPlayerItemStatusFailed) {
+        if (completionHandler) dispatch_async(dispatch_get_main_queue(), ^{ completionHandler(NO); });
+        return;
     }
+    if (item.status != AVPlayerItemStatusReadyToPlay) {
+        self.seekTime = time;
+        self.hasPendingSeek = YES;
+        self.pendingSeekCompletion = completionHandler;
+        return;
+    }
+
+    self.seekTime = 0;
+    [item cancelPendingSeeks];
+    int32_t timescale = MAX(item.duration.timescale, 600);
+    @zf_weakify(self)
+    [item seekToTime:CMTimeMakeWithSeconds(time, timescale)
+        toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL finished) {
+        if (!completionHandler) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            @zf_strongify(self)
+            completionHandler(finished && self && self.playerItem == item && self.seekRequest == request);
+        });
+    }];
 }
 
 - (UIImage *)thumbnailImageAtCurrentTime {
+    if (!self.playerItem || !self.imageGenerator) return nil;
     CMTime expectedTime = self.playerItem.currentTime;
     CGImageRef cgImage = NULL;
     
@@ -224,17 +263,23 @@ static NSString *const kPresentationSize         = @"presentationSize";
         cgImage = [self.imageGenerator copyCGImageAtTime:expectedTime actualTime:NULL error:NULL];
     }
     
+    if (!cgImage) return nil;
     UIImage *image = [UIImage imageWithCGImage:cgImage];
+    CGImageRelease(cgImage);
     return image;
 }
 
-- (void)thumbnailImageAtCurrentTime:(void(^)(UIImage *))handler {
-    CMTime expectedTime = self.playerItem.currentTime;
-    [self.imageGenerator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:expectedTime]] completionHandler:^(CMTime requestedTime, CGImageRef  _Nullable image, CMTime actualTime, AVAssetImageGeneratorResult result, NSError * _Nullable error) {
-        if (handler) {
-            UIImage *finalImage = [UIImage imageWithCGImage:image];
-            handler(finalImage);
-        }
+- (void)thumbnailImageAtCurrentTime:(void (^)(UIImage * _Nullable))handler {
+    if (!handler) return;
+    AVPlayerItem *item = self.playerItem;
+    AVAssetImageGenerator *generator = self.imageGenerator;
+    if (!item || !generator) {
+        dispatch_async(dispatch_get_main_queue(), ^{ handler(nil); });
+        return;
+    }
+    [generator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:item.currentTime]]
+                                    completionHandler:^(CMTime requestedTime, CGImageRef image, CMTime actualTime, AVAssetImageGeneratorResult result, NSError *error) {
+        handler(image ? [UIImage imageWithCGImage:image] : nil);
     }];
 }
 
@@ -267,6 +312,8 @@ static NSString *const kPresentationSize         = @"presentationSize";
     _asset = [AVURLAsset URLAssetWithURL:self.assetURL options:self.requestHeader];
     _playerItem = [AVPlayerItem playerItemWithAsset:_asset];
     _player = [AVPlayer playerWithPlayerItem:_playerItem];
+    _player.volume = _volume;
+    _player.muted = _muted;
     _imageGenerator = [AVAssetImageGenerator assetImageGeneratorWithAsset:_asset];
 
     [self enableAudioTracks:YES inPlayerItem:_playerItem];
@@ -306,18 +353,16 @@ static NSString *const kPresentationSize         = @"presentationSize";
     if ([ZFReachabilityManager sharedManager].networkReachabilityStatus == ZFReachabilityStatusNotReachable) return;
     self.isBuffering = YES;
     
-    // 需要先暂停一小会之后再播放，否则网络状况不好的时候时间在走，声音播放不出来
-    [self pause];
+    AVPlayerItem *item = self.playerItem;
+    [self.player pause];
+    @zf_weakify(self)
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        // 如果此时用户已经暂停了，则不再需要开启播放了
-        if (!self.isPlaying && self.loadState == ZFPlayerLoadStateStalled) {
-            self.isBuffering = NO;
-            return;
-        }
-        [self play];
-        // 如果执行了play还是没有播放则说明还没有缓存好，则再次缓存一段时间
+        @zf_strongify(self)
+        if (!self || self.playerItem != item) return;
         self.isBuffering = NO;
-        if (!self.playerItem.isPlaybackLikelyToKeepUp) [self bufferingSomeSecond];
+        if (!self.isPlaying) return;
+        self.player.rate = self.rate;
+        if (!item.isPlaybackLikelyToKeepUp) [self bufferingSomeSecond];
     });
 }
 
@@ -347,9 +392,10 @@ static NSString *const kPresentationSize         = @"presentationSize";
     
     CMTime interval = CMTimeMakeWithSeconds(self.timeRefreshInterval > 0 ? self.timeRefreshInterval : 0.1, NSEC_PER_SEC);
     @zf_weakify(self)
+    __weak AVPlayerItem *observedItem = self.playerItem;
     _timeObserver = [self.player addPeriodicTimeObserverForInterval:interval queue:dispatch_get_main_queue() usingBlock:^(CMTime time) {
         @zf_strongify(self)
-        if (!self) return;
+        if (!self || self.playerItem != observedItem) return;
         NSArray *loadedRanges = self.playerItem.seekableTimeRanges;
         if (self.isPlaying && self.loadState == ZFPlayerLoadStateStalled) self.player.rate = self.rate;
         if (loadedRanges.count > 0) {
@@ -359,14 +405,17 @@ static NSString *const kPresentationSize         = @"presentationSize";
     
     _itemEndObserver = [[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:self.playerItem queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification * _Nonnull note) {
         @zf_strongify(self)
-        if (!self) return;
+        if (!self || self.playerItem != observedItem) return;
+        self->_isPlaying = NO;
         self.playState = ZFPlayerPlayStatePlayStopped;
+        if (self.playerItem != observedItem) return;
         if (self.playerDidToEnd) self.playerDidToEnd(self);
     }];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary<NSKeyValueChangeKey,id> *)change context:(void *)context {
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (object != self.playerItem) return;
         if ([keyPath isEqualToString:kStatus]) {
             if (self.player.currentItem.status == AVPlayerItemStatusReadyToPlay) {
                 if (!self.isReadyToPlay) {
@@ -374,29 +423,28 @@ static NSString *const kPresentationSize         = @"presentationSize";
                     self.loadState = ZFPlayerLoadStatePlaythroughOK;
                     if (self.playerReadyToPlay) self.playerReadyToPlay(self, self.assetURL);
                 }
-                if (self.seekTime) {
-                    if (self.shouldAutoPlay) [self pause];
-                    @zf_weakify(self)
-                    [self seekToTime:self.seekTime completionHandler:^(BOOL finished) {
-                        @zf_strongify(self)
-                        if (finished) {
-                            if (self.shouldAutoPlay) [self play];
-                        }
-                    }];
-                    self.seekTime = 0;
-                } else {
-                    if (self.shouldAutoPlay && self.isPlaying) [self play];
+                if (object != self.playerItem) return;
+                if (self.hasPendingSeek || self.seekTime != 0) {
+                    NSTimeInterval time = self.seekTime;
+                    void (^completion)(BOOL) = self.pendingSeekCompletion;
+                    self.pendingSeekCompletion = nil;
+                    [self seekToTime:time completionHandler:completion];
                 }
-                self.player.muted = self.muted;
+                if (self.isPlaying) [self play];
                 NSArray *loadedRanges = self.playerItem.seekableTimeRanges;
                 if (loadedRanges.count > 0) {
                     if (self.playerPlayTimeChanged) self.playerPlayTimeChanged(self, self.currentTime, self.totalTime);
                 }
             } else if (self.player.currentItem.status == AVPlayerItemStatusFailed) {
-                self.playState = ZFPlayerPlayStatePlayFailed;
+                NSError *error = self.playerItem.error;
                 self->_isPlaying = NO;
-                NSError *error = self.player.currentItem.error;
-                if (self.playerPlayFailed) self.playerPlayFailed(self, error);
+                void (^pendingSeek)(BOOL) = self.pendingSeekCompletion;
+                self.pendingSeekCompletion = nil;
+                self.hasPendingSeek = NO;
+                self.seekTime = 0;
+                if (pendingSeek) dispatch_async(dispatch_get_main_queue(), ^{ pendingSeek(NO); });
+                self.playState = ZFPlayerPlayStatePlayFailed;
+                if (object == self.playerItem && self.playerPlayFailed) self.playerPlayFailed(self, error);
             }
         } else if ([keyPath isEqualToString:kPlaybackBufferEmpty]) {
             // When the buffer is empty

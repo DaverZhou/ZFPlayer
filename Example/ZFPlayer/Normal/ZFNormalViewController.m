@@ -8,7 +8,6 @@
 
 #import "ZFNormalViewController.h"
 #import <ZFPlayer/ZFAVPlayerManager.h>
-#import <ZFPlayer/ZFIJKPlayerManager.h>
 #import <ZFPlayer/ZFPlayerControlView.h>
 #import "ZFNotAutoPlayViewController.h"
 #import <ZFPlayer/UIView+ZFFrame.h>
@@ -93,7 +92,6 @@ static NSString *kVideoCover = @"https://upload-images.jianshu.io/upload_images/
 
 - (void)setupPlayer {
     ZFAVPlayerManager *playerManager = [[ZFAVPlayerManager alloc] init];
-//    ZFIJKPlayerManager *playerManager = [[ZFIJKPlayerManager alloc] init];
 
     playerManager.shouldAutoPlay = YES;
     

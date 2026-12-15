@@ -46,9 +46,9 @@
 
 - (UIInterfaceOrientation)getCurrentOrientation {
     if (@available(iOS 16.0, *)) {
-        NSArray *array = [[[UIApplication sharedApplication] connectedScenes] allObjects];
-        UIWindowScene *scene = [array firstObject];
-        return scene.interfaceOrientation;
+        UIWindowScene *scene = (self.contentView.window ?: self.containerView.window).windowScene;
+        UIInterfaceOrientation orientation = scene.interfaceOrientation;
+        return orientation == UIInterfaceOrientationUnknown ? self.currentOrientation : orientation;
     } else {
         return (UIInterfaceOrientation)[UIDevice currentDevice].orientation;
     }
@@ -109,6 +109,11 @@
 }
 
 - (void)rotateToOrientation:(UIInterfaceOrientation)orientation animated:(BOOL)animated completion:(void(^ __nullable)(void))completion {
+    UIWindowScene *scene = self.containerView.window.windowScene;
+    if (!self.containerView.window && !self.window) {
+        if (completion) completion();
+        return;
+    }
     _currentOrientation = orientation;
     if (UIInterfaceOrientationIsLandscape(orientation)) {
         if (!self.window) {
@@ -117,12 +122,10 @@
             self.window.rootViewController = self.landscapeViewController;
             self.window.rotationManager = self;
         }
+        if (scene && self.window.windowScene != scene) self.window.windowScene = scene;
     }
     self.disableAnimations = !animated;
-    
-    if ([UIDevice currentDevice].systemVersion.doubleValue < 16.0) {
-        [self interfaceOrientation:UIInterfaceOrientationUnknown completion:nil];
-    }
+
     [self interfaceOrientation:orientation completion:completion];
 }
 

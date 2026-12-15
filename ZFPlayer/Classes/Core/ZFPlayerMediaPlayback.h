@@ -149,11 +149,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 @optional
 
-/// Video UIImage at the current time.
-- (UIImage *)thumbnailImageAtCurrentTime;
+/// Video image at the current time, or nil when a frame is unavailable.
+- (nullable UIImage *)thumbnailImageAtCurrentTime;
 
-/// Video UIImage at the current time.
-- (void)thumbnailImageAtCurrentTime:(void(^)(UIImage *))handler;
+/// Video image at the current time, or nil when a frame is unavailable.
+- (void)thumbnailImageAtCurrentTime:(void (^)(UIImage * _Nullable image))handler;
 
 @end
 

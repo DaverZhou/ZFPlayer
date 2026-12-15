@@ -1,26 +1,21 @@
 PODS:
   - FDFullscreenPopGesture (1.1)
   - MJRefresh (3.4.3)
-  - ZFPlayer (4.1.4):
-    - ZFPlayer/AVPlayer (= 4.1.4)
-    - ZFPlayer/ControlView (= 4.1.4)
-    - ZFPlayer/Core (= 4.1.4)
-    - ZFPlayer/ijkplayer (= 4.1.4)
-  - ZFPlayer/AVPlayer (4.1.4):
+  - ZFPlayer/AVPlayer (5.0.0):
     - ZFPlayer/Core
-  - ZFPlayer/ControlView (4.1.4):
+  - ZFPlayer/ControlView (5.0.0):
     - ZFPlayer/Core
-  - ZFPlayer/Core (4.1.4)
-  - ZFPlayer/ijkplayer (4.1.4):
-    - ZFPlayer/Core
+  - ZFPlayer/Core (5.0.0)
 
 DEPENDENCIES:
-  - FDFullscreenPopGesture
-  - MJRefresh
-  - ZFPlayer (from `../`)
+  - FDFullscreenPopGesture (= 1.1)
+  - MJRefresh (= 3.4.3)
+  - ZFPlayer/AVPlayer (from `../`)
+  - ZFPlayer/ControlView (from `../`)
+  - ZFPlayer/Core (from `../`)
 
 SPEC REPOS:
-  https://github.com/CocoaPods/Specs.git:
+  trunk:
     - FDFullscreenPopGesture
     - MJRefresh
 
@@ -31,8 +26,8 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   FDFullscreenPopGesture: a8a620179e3d9c40e8e00256dcee1c1a27c6d0f0
   MJRefresh: 53e3e3219f204425ee6d3e62e8733d3295944cd6
-  ZFPlayer: 92b1348740af355d416833383ae46170223f1302
+  ZFPlayer: d2150bde87749eccc1545ac4c165257a2fe4a98a
 
-PODFILE CHECKSUM: a3fcbbaf309343c1c9575737d409bf95b447eef9
+PODFILE CHECKSUM: a7cdde2b43bd291fa7232d6e9b43ef9b6abf0635
 
-COCOAPODS: 1.11.1
+COCOAPODS: 1.17.0

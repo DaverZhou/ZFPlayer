@@ -30,6 +30,11 @@
 #import "ZFReachabilityManager.h"
 #import "ZFPlayerConst.h"
 
+@interface ZFPlayerNotification (ZFPlayerEvents)
+@property (nonatomic, weak, nullable) UIWindowScene *windowScene;
+@property (nonatomic, copy, nullable) void (^audioInterruptionHandler)(AVAudioSessionInterruptionType, AVAudioSessionInterruptionOptions);
+@end
+
 static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 
 @interface ZFPlayerController ()
@@ -44,6 +49,13 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 @property (nonatomic, assign) BOOL isSmallFloatViewShow;
 /// The indexPath is playing.
 @property (nonatomic, nullable) NSIndexPath *playingIndexPath;
+@property (nonatomic, weak) UIWindow *playbackWindow;
+@property (nonatomic, assign) NSUInteger scrollPlayRequest;
+@property (nonatomic, assign) BOOL audioInterrupted;
+@property (nonatomic, assign) BOOL pausingForAudioInterruption;
+@property (nonatomic, assign) BOOL resumeAfterInterruption;
+
+- (nullable NSURL *)assetURLForIndexPath:(NSIndexPath *)indexPath;
 
 @end
 
@@ -181,6 +193,9 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
     
     self.currentPlayerManager.playerPlayStateChanged = ^(id  _Nonnull asset, ZFPlayerPlaybackState playState) {
         @zf_strongify(self)
+        if (asset == self.currentPlayerManager && playState == ZFPlayerPlayStatePaused && !self.pausingForAudioInterruption) {
+            self.resumeAfterInterruption = NO;
+        }
         if (self.playerPlayStateChanged) self.playerPlayStateChanged(asset, playState);
         if ([self.controlView respondsToSelector:@selector(videoPlayer:playStateChanged:)]) {
             [self.controlView videoPlayer:self playStateChanged:playState];
@@ -235,8 +250,22 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
     };
 }
 
+- (NSURL *)assetURLForIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.length < 2) return nil;
+    if (self.sectionAssetURLs.count) {
+        if (indexPath.section >= self.sectionAssetURLs.count) return nil;
+        NSArray<NSURL *> *section = self.sectionAssetURLs[indexPath.section];
+        return indexPath.row < section.count ? section[indexPath.row] : nil;
+    }
+    return indexPath.row < self.assetURLs.count ? self.assetURLs[indexPath.row] : nil;
+}
+
 - (void)layoutPlayerSubViews {
     if (self.containerView && self.currentPlayerManager.view && self.currentPlayerManager.isPreparedToPlay) {
+        if (self.containerView.window) {
+            self.playbackWindow = self.containerView.window;
+            self.notification.windowScene = self.playbackWindow.windowScene;
+        }
         UIView *superview = nil;
         if (self.isFullScreen) {
             superview = self.orientationObserver.fullScreenContainerView;
@@ -256,6 +285,17 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 
 #pragma mark - getter
 
+- (void)resumeAfterAudioInterruptionIfPossible {
+    if (!self.resumeAfterInterruption || self.audioInterrupted || self.isViewControllerDisappear) return;
+    UIWindowScene *scene = self.playbackWindow.windowScene;
+    BOOL active = scene ? scene.activationState == UISceneActivationStateForegroundActive
+                        : UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    if (self.pauseWhenAppResignActive && !active) return;
+    self.resumeAfterInterruption = NO;
+    if (!self.customAudioSession && ![AVAudioSession.sharedInstance setActive:YES error:nil]) return;
+    [self.currentPlayerManager play];
+}
+
 - (ZFPlayerNotification *)notification {
     if (!_notification) {
         _notification = [[ZFPlayerNotification alloc] init];
@@ -267,7 +307,7 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
                 self.pauseByEvent = YES;
             }
             self.orientationObserver.lockedScreen = YES;
-            [[UIApplication sharedApplication].keyWindow endEditing:YES];
+            [self.playbackWindow endEditing:YES];
             if (!self.pauseWhenAppResignActive) {
                 [[UIApplication sharedApplication] beginReceivingRemoteControlEvents];
                 [[AVAudioSession sharedInstance] setActive:YES error:nil];
@@ -276,14 +316,35 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
         _notification.didBecomeActive = ^(ZFPlayerNotification * _Nonnull registrar) {
             @zf_strongify(self)
             if (self.isViewControllerDisappear) return;
-            if (self.isPauseByEvent) self.pauseByEvent = NO;
+            if (self.isPauseByEvent && !self.audioInterrupted) self.pauseByEvent = NO;
+            [self resumeAfterAudioInterruptionIfPossible];
             self.orientationObserver.lockedScreen = NO;
+        };
+        _notification.audioInterruptionHandler = ^(AVAudioSessionInterruptionType type, AVAudioSessionInterruptionOptions options) {
+            @zf_strongify(self)
+            if (!self) return;
+            if (type == AVAudioSessionInterruptionTypeBegan) {
+                if (self.audioInterrupted) return;
+                self.audioInterrupted = YES;
+                self.resumeAfterInterruption = self.currentPlayerManager.isPlaying || self.isPauseByEvent;
+                if (self.isPauseByEvent) {
+                    objc_setAssociatedObject(self, @selector(isPauseByEvent), @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+                if (self.currentPlayerManager.isPlaying) {
+                    self.pausingForAudioInterruption = YES;
+                    [self.currentPlayerManager pause];
+                    self.pausingForAudioInterruption = NO;
+                }
+            } else if (type == AVAudioSessionInterruptionTypeEnded && self.audioInterrupted) {
+                self.audioInterrupted = NO;
+                self.resumeAfterInterruption &= (options & AVAudioSessionInterruptionOptionShouldResume) != 0;
+                [self resumeAfterAudioInterruptionIfPossible];
+            }
         };
         _notification.oldDeviceUnavailable = ^(ZFPlayerNotification * _Nonnull registrar) {
             @zf_strongify(self)
-            if (self.currentPlayerManager.isPlaying) {
-                [self.currentPlayerManager play];
-            }
+            if (self.currentPlayerManager.isPlaying) [self.currentPlayerManager pause];
+            self.resumeAfterInterruption = NO;
         };
     }
     return _notification;
@@ -292,7 +353,7 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 - (ZFFloatView *)smallFloatView {
     if (!_smallFloatView) {
         _smallFloatView = [[ZFFloatView alloc] init];
-        _smallFloatView.parentView = [UIApplication sharedApplication].keyWindow;
+        _smallFloatView.parentView = self.playbackWindow;
         _smallFloatView.hidden = YES;
     }
     return _smallFloatView;
@@ -302,6 +363,9 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 
 - (void)setCurrentPlayerManager:(id<ZFPlayerMediaPlayback>)currentPlayerManager {
     if (!currentPlayerManager) return;
+    self.scrollPlayRequest++;
+    objc_setAssociatedObject(self, @selector(isPauseByEvent), @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    self.resumeAfterInterruption = NO;
     if (_currentPlayerManager.isPreparedToPlay) {
         [_currentPlayerManager stop];
         [_currentPlayerManager.view removeFromSuperview];
@@ -322,6 +386,10 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 
 - (void)setContainerView:(UIView *)containerView {
     _containerView = containerView;
+    if (containerView.window) {
+        self.playbackWindow = containerView.window;
+        self.notification.windowScene = self.playbackWindow.windowScene;
+    }
     if (self.scrollView) {
         self.scrollView.zf_containerView = containerView;
     }
@@ -488,39 +556,30 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 @implementation ZFPlayerController (ZFPlayerPlaybackControl)
 
 - (void)playTheNext {
-    if (self.assetURLs.count > 0) {
-        NSInteger index = self.currentPlayIndex + 1;
-        if (index >= self.assetURLs.count) return;
-        NSURL *assetURL = [self.assetURLs objectAtIndex:index];
-        self.assetURL = assetURL;
-        self.currentPlayIndex = [self.assetURLs indexOfObject:assetURL];
-    }
+    if (self.currentPlayIndex < NSIntegerMax) [self playTheIndex:self.currentPlayIndex + 1];
 }
 
 - (void)playThePrevious {
-    if (self.assetURLs.count > 0) {
-        NSInteger index = self.currentPlayIndex - 1;
-        if (index < 0) return;
-        NSURL *assetURL = [self.assetURLs objectAtIndex:index];
-        self.assetURL = assetURL;
-        self.currentPlayIndex = [self.assetURLs indexOfObject:assetURL];
-    }
+    if (self.currentPlayIndex > 0) [self playTheIndex:self.currentPlayIndex - 1];
 }
 
 - (void)playTheIndex:(NSInteger)index {
-    if (self.assetURLs.count > 0) {
-        if (index >= self.assetURLs.count) return;
-        NSURL *assetURL = [self.assetURLs objectAtIndex:index];
-        self.assetURL = assetURL;
-        self.currentPlayIndex = index;
-    }
+    NSArray<NSURL *> *URLs = self.assetURLs;
+    if (index < 0 || (NSUInteger)index >= URLs.count) return;
+    self.currentPlayIndex = index;
+    self.assetURL = URLs[index];
 }
 
 - (void)stop {
+    NSUInteger request = ++self.scrollPlayRequest;
+    objc_setAssociatedObject(self, @selector(isPauseByEvent), @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    self.resumeAfterInterruption = NO;
+    self.audioInterrupted = NO;
     if (self.isFullScreen && self.exitFullScreenWhenStop) {
         @zf_weakify(self)
         [self.orientationObserver enterFullScreen:NO animated:NO completion:^{
             @zf_strongify(self)
+            if (!self || self.scrollPlayRequest != request) return;
             [self.currentPlayerManager stop];
             [self.currentPlayerManager.view removeFromSuperview];
         }];
@@ -540,10 +599,18 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 
 /// Add video to the cell
 - (void)addPlayerViewToCell {
+    UIView *cell = [self.scrollView zf_getCellForIndexPath:self.playingIndexPath];
+    UIView *container = [cell viewWithTag:self.containerViewTag];
+    NSURL *expectedURL = [self assetURLForIndexPath:self.playingIndexPath];
+    BOOL hasPlaylist = self.sectionAssetURLs.count || self.assetURLs.count;
+    if (!container.window || (hasPlaylist && ![expectedURL isEqual:self.assetURL])) {
+        if (self.stopWhileNotVisible) [self stopCurrentPlayingCell];
+        else [self addPlayerViewToSmallFloatView];
+        return;
+    }
     self.isSmallFloatViewShow = NO;
     self.smallFloatView.hidden = YES;
-    UIView *cell = [self.scrollView zf_getCellForIndexPath:self.playingIndexPath];
-    self.containerView = [cell viewWithTag:self.containerViewTag];
+    self.containerView = container;
     [self.containerView addSubview:self.currentPlayerManager.view];
     self.currentPlayerManager.view.frame = self.containerView.bounds;
     self.currentPlayerManager.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -568,6 +635,8 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 }
 
 - (void)addPlayerViewToSmallFloatView {
+    if (!self.playbackWindow) return;
+    self.smallFloatView.parentView = self.playbackWindow;
     self.isSmallFloatViewShow = YES;
     self.smallFloatView.hidden = NO;
     [self.smallFloatView addSubview:self.currentPlayerManager.view];
@@ -718,6 +787,9 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 }
 
 - (void)setAssetURL:(NSURL *)assetURL {
+    self.scrollPlayRequest++;
+    self.resumeAfterInterruption = NO;
+    objc_setAssociatedObject(self, @selector(isPauseByEvent), @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(self, @selector(assetURL), assetURL, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     self.currentPlayerManager.assetURL = assetURL;
 }
@@ -816,7 +888,8 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
         if (self.isSmallFloatViewShow) self.smallFloatView.hidden = YES;
     } else {
         [self addDeviceOrientationObserver];
-        if (self.isPauseByEvent) self.pauseByEvent = NO;
+        if (self.isPauseByEvent && !self.audioInterrupted) self.pauseByEvent = NO;
+        [self resumeAfterAudioInterruptionIfPossible];
         if (self.isSmallFloatViewShow) self.smallFloatView.hidden = NO;
     }
 }
@@ -891,6 +964,9 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
         };
         orientationObserver.orientationDidChanged = ^(ZFOrientationObserver * _Nonnull observer, BOOL isFullScreen) {
             @zf_strongify(self)
+            if (!isFullScreen && self.playingIndexPath && self.currentPlayerManager.isPreparedToPlay) {
+                [self addPlayerViewToCell];
+            }
             if (self.orientationDidChanged) self.orientationDidChanged(self, isFullScreen);
             if ([self.controlView respondsToSelector:@selector(videoPlayer:orientationDidChanged:)]) {
                 [self.controlView videoPlayer:self orientationDidChanged:observer];
@@ -1295,36 +1371,28 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 }
 
 - (void)playTheIndexPath:(NSIndexPath *)indexPath {
-    self.playingIndexPath = indexPath;
-    NSURL *assetURL;
-    if (self.sectionAssetURLs.count) {
-        assetURL = self.sectionAssetURLs[indexPath.section][indexPath.row];
-    } else if (self.assetURLs.count) {
-        assetURL = self.assetURLs[indexPath.row];
-        self.currentPlayIndex = indexPath.row;
-    }
-    self.assetURL = assetURL;
+    NSURL *assetURL = [self assetURLForIndexPath:indexPath];
+    if (!assetURL) return;
+    if (!self.sectionAssetURLs.count) self.currentPlayIndex = indexPath.row;
+    [self playTheIndexPath:indexPath assetURL:assetURL];
 }
-
 
 - (void)playTheIndexPath:(NSIndexPath *)indexPath scrollPosition:(ZFPlayerScrollViewScrollPosition)scrollPosition animated:(BOOL)animated {
     [self playTheIndexPath:indexPath scrollPosition:scrollPosition animated:animated completionHandler:nil];
 }
 
 - (void)playTheIndexPath:(NSIndexPath *)indexPath scrollPosition:(ZFPlayerScrollViewScrollPosition)scrollPosition animated:(BOOL)animated completionHandler:(void (^ __nullable)(void))completionHandler {
-    NSURL *assetURL;
-    if (self.sectionAssetURLs.count) {
-        assetURL = self.sectionAssetURLs[indexPath.section][indexPath.row];
-    } else if (self.assetURLs.count) {
-        assetURL = self.assetURLs[indexPath.row];
-        self.currentPlayIndex = indexPath.row;
-    }
+    NSURL *assetURL = [self assetURLForIndexPath:indexPath];
+    if (!assetURL) return;
+    NSUInteger request = ++self.scrollPlayRequest;
     @zf_weakify(self)
     [self.scrollView zf_scrollToRowAtIndexPath:indexPath atScrollPosition:scrollPosition animated:animated completionHandler:^{
         @zf_strongify(self)
+        if (!self || self.scrollPlayRequest != request) return;
         if (completionHandler) completionHandler();
-        self.playingIndexPath = indexPath;
-        self.assetURL = assetURL;
+        if (self.scrollPlayRequest == request && [[self assetURLForIndexPath:indexPath] isEqual:assetURL]) {
+            [self playTheIndexPath:indexPath];
+        }
     }];
 }
 
@@ -1348,12 +1416,15 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
           scrollPosition:(ZFPlayerScrollViewScrollPosition)scrollPosition
                 animated:(BOOL)animated
        completionHandler:(void (^ __nullable)(void))completionHandler {
+    NSUInteger request = ++self.scrollPlayRequest;
     @zf_weakify(self)
     [self.scrollView zf_scrollToRowAtIndexPath:indexPath atScrollPosition:scrollPosition animated:animated completionHandler:^{
         @zf_strongify(self)
+        if (!self || self.scrollPlayRequest != request) return;
         if (completionHandler) completionHandler();
-        self.playingIndexPath = indexPath;
-        self.assetURL = assetURL;
+        if (self.scrollPlayRequest == request && [self.scrollView zf_getCellForIndexPath:indexPath]) {
+            [self playTheIndexPath:indexPath assetURL:assetURL];
+        }
     }];
 }
 

@@ -51,6 +51,8 @@
 
 @property (nonatomic, assign) BOOL isShow;
 
+@property (nonatomic, assign) NSUInteger seekRequest;
+
 @end
 
 @implementation ZFPortraitControlView
@@ -76,6 +78,11 @@
     return self;
 }
 
+- (void)safeAreaInsetsDidChange {
+    [super safeAreaInsetsDidChange];
+    [self setNeedsLayout];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     
@@ -86,20 +93,21 @@
     CGFloat min_view_w = self.bounds.size.width;
     CGFloat min_view_h = self.bounds.size.height;
     CGFloat min_margin = 9;
+    UIEdgeInsets safe = self.safeAreaInsets;
     
     min_x = 0;
     min_y = 0;
     min_w = min_view_w;
-    min_h = 40;
+    min_h = 40 + safe.top;
     self.topToolView.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
-    min_x = 15;
-    min_y = 5;
-    min_w = min_view_w - min_x - 15;
+    min_x = safe.left + 15;
+    min_y = safe.top + 5;
+    min_w = MAX(0, min_view_w - min_x - safe.right - 15);
     min_h = 30;
     self.titleLabel.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
-    min_h = 40;
+    min_h = 40 + safe.bottom;
     min_x = 0;
     min_y = min_view_h - min_h;
     min_w = min_view_w;
@@ -112,15 +120,15 @@
     self.playOrPauseBtn.frame = CGRectMake(min_x, min_y, min_w, min_h);
     self.playOrPauseBtn.center = self.center;
     
-    min_x = min_margin;
+    min_x = safe.left + min_margin;
     min_w = 62;
     min_h = 28;
-    min_y = (self.bottomToolView.zf_height - min_h)/2;
+    min_y = (self.bottomToolView.zf_height - safe.bottom - min_h)/2;
     self.currentTimeLabel.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
     min_w = 28;
     min_h = min_w;
-    min_x = self.bottomToolView.zf_width - min_w - min_margin;
+    min_x = self.bottomToolView.zf_width - min_w - safe.right - min_margin;
     min_y = 0;
     self.fullScreenBtn.frame = CGRectMake(min_x, min_y, min_w, min_h);
     self.fullScreenBtn.zf_centerY = self.currentTimeLabel.zf_centerY;
@@ -134,7 +142,7 @@
     
     min_x = self.currentTimeLabel.zf_right + 4;
     min_y = 0;
-    min_w = self.totalTimeLabel.zf_left - min_x - 4;
+    min_w = MAX(0, self.totalTimeLabel.zf_left - min_x - 4);
     min_h = 30;
     self.slider.frame = CGRectMake(min_x, min_y, min_w, min_h);
     self.slider.zf_centerY = self.currentTimeLabel.zf_centerY;
@@ -182,12 +190,14 @@
 }
 
 - (void)sliderTouchEnded:(float)value {
+    NSUInteger request = ++self.seekRequest;
     if (self.player.totalTime > 0) {
         self.slider.isdragging = YES;
         if (self.sliderValueChanging) self.sliderValueChanging(value, self.slider.isForward);
         @zf_weakify(self)
         [self.player seekToTime:self.player.totalTime*value completionHandler:^(BOOL finished) {
             @zf_strongify(self)
+            if (!self || self.seekRequest != request) return;
             self.slider.isdragging = NO;
             if (finished) {
                 if (self.sliderValueChanged) self.sliderValueChanged(value);
@@ -223,6 +233,7 @@
 
 /** 重置ControlView */
 - (void)resetControlView {
+    self.seekRequest++;
     self.bottomToolView.alpha        = 1;
     self.slider.value                = 0;
     self.slider.bufferValue          = 0;

@@ -56,13 +56,11 @@
 
 @property (nonatomic, assign) BOOL isShow;
 
+@property (nonatomic, assign) NSUInteger seekRequest;
+
 @end
 
 @implementation ZFLandScapeControlView
-
-- (void)dealloc {
-    [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidChangeStatusBarFrameNotification object:nil];
-}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (self = [super initWithFrame:frame]) {
@@ -82,10 +80,13 @@
         [self makeSubViewsAction];
         [self resetControlView];
         
-        /// statusBarFrame changed
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(layoutControllerViews) name:UIApplicationDidChangeStatusBarFrameNotification object:nil];
     }
     return self;
+}
+
+- (void)safeAreaInsetsDidChange {
+    [super safeAreaInsetsDidChange];
+    [self setNeedsLayout];
 }
 
 - (void)layoutSubviews {
@@ -97,48 +98,42 @@
     CGFloat min_view_w = self.bounds.size.width;
     CGFloat min_view_h = self.bounds.size.height;
     
-    CGFloat min_margin = 9; 
+    UIEdgeInsets safe = self.safeAreaInsets;
+    CGFloat min_margin = 9;
     
     min_x = 0;
     min_y = 0;
     min_w = min_view_w;
-    min_h = iPhoneX ? 110 : 80;
+    min_h = 80 + safe.top;
     self.topToolView.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
     min_x = 0;
-    min_y = 0;
-    min_w = min_view_w;
+    min_y = safe.top;
+    min_x = safe.left;
+    min_w = MAX(0, min_view_w - safe.left - safe.right);
     min_h = 20;
     self.statusBarView.frame = CGRectMake(min_x, min_y, min_w, min_h);
 
-    min_x = (iPhoneX && UIInterfaceOrientationIsLandscape([UIApplication sharedApplication].statusBarOrientation)) ? 44: 15;
-    if (@available(iOS 13.0, *)) {
-        if (self.showCustomStatusBar) {
-            min_y = self.statusBarView.zf_bottom;
-        } else {
-            min_y = UIInterfaceOrientationIsLandscape([UIApplication sharedApplication].statusBarOrientation) ? 10 : (iPhoneX ? 40 : 20);
-        }
-    } else {
-        min_y = (iPhoneX && UIInterfaceOrientationIsLandscape([UIApplication sharedApplication].statusBarOrientation)) ? 10: (iPhoneX ? 40 : 20);
-    }
+    min_x = safe.left + 15;
+    min_y = self.showCustomStatusBar ? self.statusBarView.zf_bottom : safe.top + 10;
     min_w = 40;
     min_h = 40;
     self.backBtn.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
     min_x = self.backBtn.zf_right + 5;
     min_y = 0;
-    min_w = min_view_w - min_x - 15 ;
+    min_w = MAX(0, min_view_w - min_x - safe.right - 15) ;
     min_h = 30;
     self.titleLabel.frame = CGRectMake(min_x, min_y, min_w, min_h);
     self.titleLabel.zf_centerY = self.backBtn.zf_centerY;
     
-    min_h = iPhoneX ? 100 : 73;
+    min_h = 73 + safe.bottom;
     min_x = 0;
     min_y = min_view_h - min_h;
     min_w = min_view_w;
     self.bottomToolView.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
-    min_x = (iPhoneX && UIInterfaceOrientationIsLandscape([UIApplication sharedApplication].statusBarOrientation)) ? 44: 15;
+    min_x = safe.left + 15;
     min_y = 32;
     min_w = 30;
     min_h = 30;
@@ -152,7 +147,7 @@
     self.currentTimeLabel.zf_centerY = self.playOrPauseBtn.zf_centerY;
     
     min_w = 62;
-    min_x = self.bottomToolView.zf_width - min_w - ((iPhoneX && UIInterfaceOrientationIsLandscape([UIApplication sharedApplication].statusBarOrientation)) ? 44: min_margin);
+    min_x = self.bottomToolView.zf_width - min_w - safe.right - min_margin;
     min_y = 0;
     min_h = 30;
     self.totalTimeLabel.frame = CGRectMake(min_x, min_y, min_w, min_h);
@@ -160,24 +155,24 @@
     
     min_x = self.currentTimeLabel.zf_right + 4;
     min_y = 0;
-    min_w = self.totalTimeLabel.zf_left - min_x - 4;
+    min_w = MAX(0, self.totalTimeLabel.zf_left - min_x - 4);
     min_h = 30;
     self.slider.frame = CGRectMake(min_x, min_y, min_w, min_h);
     self.slider.zf_centerY = self.playOrPauseBtn.zf_centerY;
     
-    min_x = (iPhoneX && UIInterfaceOrientationIsLandscape([UIApplication sharedApplication].statusBarOrientation)) ? 50: 18;
+    min_x = safe.left + 18;
     min_y = 0;
     min_w = 40;
     min_h = 40;
     self.lockBtn.frame = CGRectMake(min_x, min_y, min_w, min_h);
-    self.lockBtn.zf_centerY = self.zf_centerY;
+    self.lockBtn.zf_centerY = CGRectGetMidY(self.bounds);
     
     if (!self.isShow) {
         self.topToolView.zf_y = -self.topToolView.zf_height;
         self.bottomToolView.zf_y = self.zf_height;
-        self.lockBtn.zf_left = iPhoneX ? -82: -47;
+        self.lockBtn.zf_left = -self.lockBtn.zf_width - 7;
     } else {
-        self.lockBtn.zf_left = iPhoneX ? 50: 18;
+        self.lockBtn.zf_left = self.safeAreaInsets.left + 18;
         if (self.player.isLockedScreen) {
             self.topToolView.zf_y = -self.topToolView.zf_height;
             self.bottomToolView.zf_y = self.zf_height;
@@ -239,12 +234,14 @@
 }
 
 - (void)sliderTouchEnded:(float)value {
+    NSUInteger request = ++self.seekRequest;
     if (self.player.totalTime > 0) {
         self.slider.isdragging = YES;
         if (self.sliderValueChanging) self.sliderValueChanging(value, self.slider.isForward);
         @zf_weakify(self)
         [self.player seekToTime:self.player.totalTime*value completionHandler:^(BOOL finished) {
             @zf_strongify(self)
+            if (!self || self.seekRequest != request) return;
             self.slider.isdragging = NO;
             if (finished) {
                 if (self.sliderValueChanged) self.sliderValueChanged(value);
@@ -280,6 +277,7 @@
 
 /// 重置ControlView
 - (void)resetControlView {
+    self.seekRequest++;
     self.slider.value                = 0;
     self.slider.bufferValue          = 0;
     self.currentTimeLabel.text       = @"00:00";
@@ -303,7 +301,7 @@
         self.topToolView.zf_y        = 0;
         self.bottomToolView.zf_y     = self.zf_height - self.bottomToolView.zf_height;
     }
-    self.lockBtn.zf_left             = iPhoneX ? 50: 18;
+    self.lockBtn.zf_left             = self.safeAreaInsets.left + 18;
     self.player.statusBarHidden      = NO;
     if (self.player.isLockedScreen) {
         self.topToolView.alpha       = 0;
@@ -318,7 +316,7 @@
     self.isShow                      = NO;
     self.topToolView.zf_y            = -self.topToolView.zf_height;
     self.bottomToolView.zf_y         = self.zf_height;
-    self.lockBtn.zf_left             = iPhoneX ? -82: -47;
+    self.lockBtn.zf_left             = -self.lockBtn.zf_width - 7;
     self.player.statusBarHidden      = YES;
     self.topToolView.alpha           = 0;
     self.bottomToolView.alpha        = 0;

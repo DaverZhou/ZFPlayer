@@ -26,25 +26,34 @@
 
 @interface ZFPlayerNotification ()
 
+@property (nonatomic, weak) UIWindowScene *windowScene;
+@property (nonatomic, assign) BOOL observingNotifications;
 @property (nonatomic, assign) ZFPlayerBackgroundState backgroundState;
+@property (nonatomic, copy) void (^audioInterruptionHandler)(AVAudioSessionInterruptionType, AVAudioSessionInterruptionOptions);
 
 @end
 
 @implementation ZFPlayerNotification
 
 - (void)addNotification {
+    if (self.observingNotifications) return;
+    self.observingNotifications = YES;
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(audioSessionRouteChangeNotification:)
                                                  name:AVAudioSessionRouteChangeNotification
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(applicationWillResignActiveNotification)
+                                             selector:@selector(applicationWillResignActiveNotification:)
                                                  name:UIApplicationWillResignActiveNotification
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(applicationDidBecomeActiveNotification)
+                                             selector:@selector(applicationDidBecomeActiveNotification:)
                                                  name:UIApplicationDidBecomeActiveNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationWillResignActiveNotification:)
+                                                 name:UISceneWillDeactivateNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationDidBecomeActiveNotification:)
+                                                 name:UISceneDidActivateNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(volumeDidChangeNotification:)
                                                  name:@"AVSystemController_SystemVolumeDidChangeNotification"
@@ -57,8 +66,11 @@
 }
 
 - (void)removeNotification {
+    self.observingNotifications = NO;
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVAudioSessionRouteChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:UISceneWillDeactivateNotification object:nil];
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:UISceneDidActivateNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:@"AVSystemController_SystemVolumeDidChangeNotification" object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVAudioSessionInterruptionNotification object:nil];
@@ -94,20 +106,27 @@
     if (self.volumeChanged) self.volumeChanged(volume);
 }
 
-- (void)applicationWillResignActiveNotification {
+- (void)applicationWillResignActiveNotification:(NSNotification *)event {
+    if (self.windowScene ? event.object != self.windowScene : [event.object isKindOfClass:UIScene.class]) return;
     self.backgroundState = ZFPlayerBackgroundStateBackground;
     if (_willResignActive) _willResignActive(self);
 }
 
-- (void)applicationDidBecomeActiveNotification {
+- (void)applicationDidBecomeActiveNotification:(NSNotification *)event {
+    if (self.windowScene ? event.object != self.windowScene : [event.object isKindOfClass:UIScene.class]) return;
     self.backgroundState = ZFPlayerBackgroundStateForeground;
     if (_didBecomeActive) _didBecomeActive(self);
 }
 
 - (void)audioSessionInterruptionNotification:(NSNotification *)notification {
-    NSDictionary *interuptionDict = notification.userInfo;
-    AVAudioSessionInterruptionType interruptionType = [[interuptionDict valueForKey:AVAudioSessionInterruptionTypeKey] integerValue];
-    if (self.audioInterruptionCallback) self.audioInterruptionCallback(interruptionType);
+    NSNumber *typeValue = notification.userInfo[AVAudioSessionInterruptionTypeKey];
+    if (!typeValue) return;
+    AVAudioSessionInterruptionType type = typeValue.unsignedIntegerValue;
+    AVAudioSessionInterruptionOptions options = [notification.userInfo[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.audioInterruptionHandler) self.audioInterruptionHandler(type, options);
+        if (self.audioInterruptionCallback) self.audioInterruptionCallback(type);
+    });
 }
 
 @end
