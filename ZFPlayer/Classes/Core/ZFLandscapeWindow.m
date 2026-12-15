@@ -25,7 +25,9 @@
 #import "ZFLandscapeWindow.h"
 #import "ZFLandscapeRotationManager_iOS15.h"
 
-@implementation ZFLandscapeWindow
+@implementation ZFLandscapeWindow {
+    CGRect _previousBounds;
+}
 @dynamic rootViewController;
 
 - (void)setBackgroundColor:(nullable UIColor *)backgroundColor {}
@@ -34,16 +36,6 @@
     self = [super initWithFrame:frame];
     if (self) {
         self.windowLevel = UIWindowLevelStatusBar - 1;
-        if (@available(iOS 13.0, *)) {
-            if (self.windowScene == nil) {
-                self.windowScene = UIApplication.sharedApplication.keyWindow.windowScene;
-            }
-            if (@available(iOS 9.0, *)) {
-                [self.rootViewController loadViewIfNeeded];
-            } else {
-                [self.rootViewController view];
-            }
-        }
         self.hidden = YES;
     }
     return self;
@@ -55,8 +47,7 @@
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    static CGRect bounds;
-    if (!CGRectEqualToRect(bounds, self.bounds)) {
+    if (!CGRectEqualToRect(_previousBounds, self.bounds)) {
         UIView *superview = self;
         if (@available(iOS 13.0, *)) {
             superview = self.subviews.firstObject;
@@ -72,8 +63,8 @@
             }
         }];
     }
-    bounds = self.bounds;
-    self.rootViewController.view.frame = bounds;
+    _previousBounds = self.bounds;
+    self.rootViewController.view.frame = self.bounds;
 }
 
 @end

@@ -22,35 +22,30 @@ Before this, you used ZFPlayer, are you worried about encapsulating avplayer ins
 
 ## 🔨 Requirements
 
-- iOS 7+
-- Xcode 8+
+- iOS 15 or later for the maintenance fork.
+- Xcode 15 or later for the Swift package. The Demo and package are verified with Xcode 27.2.
 
-## 📲 Installation
+## Installation
 
-ZFPlayer is available through [CocoaPods](https://cocoapods.org). To install it,use player template simply add the following line to your Podfile:
+### CocoaPods
 
-```objc
-pod 'ZFPlayer', '~> 4.0'
+Pin the maintenance fork and select the subspecs your app uses. Use a local checkout with `:path` during development, or pin the fork to a reviewed commit with `:git` and `:commit`.
+
+```ruby
+pod 'ZFPlayer', :path => '../ZFPlayer', :subspecs => ['AVPlayer', 'ControlView']
 ```
 
-Use default controlView simply add the following line to your Podfile:
+The `Core` subspec remains the default and is also a dependency of `AVPlayer` and `ControlView`.
 
-```objc
-pod 'ZFPlayer/ControlView', '~> 4.0'
-```
-Use AVPlayer simply add the following line to your Podfile:
+### Swift Package Manager
 
-```objc
-pod 'ZFPlayer/AVPlayer', '~> 4.0'
-```
+Add `https://github.com/DaverZhou/ZFPlayer.git` in Xcode and select the `ZFPlayer` product. The package supports iOS 15 and later. Swift callers use `import ZFPlayer`, `import ZFAVPlayer`, and `import ZFControlView`. Objective-C callers can use `@import` with the same module names.
 
-Use ijkplayer simply add the following line to your Podfile:
+### Migrating to 5.0
 
-```objc
-pod 'ZFPlayer/ijkplayer', '~> 4.0'
-```
-[IJKMediaFramework SDK](https://gitee.com/renzifeng/IJKMediaFramework) support cocoapods
+Raise the host deployment target to iOS 15. Apps that require older iOS versions can stay on the 4.x line.
 
+Change the removed `ZFPlayer/ijkplayer` subspec to `ZFPlayer/AVPlayer` and construct `ZFAVPlayerManager` in place of `ZFIJKPlayerManager`. `ZFPlayerController` still accepts any manager conforming to `ZFPlayerMediaPlayback`. AVPlayer does not expose `IJKFFOptions` or support arbitrary FFmpeg input. Use supported MP4 or HLS sources or supply your own playback manager.
 
 ## 🐒 Usage
 
@@ -74,7 +69,7 @@ ZFPlayerController *player = [ZFPlayerController alloc] initWithScrollView:table
 ```
 
 #### ZFPlayerMediaPlayback
-For the playerMnager,you must conform `ZFPlayerMediaPlayback` protocol,custom playermanager can supports any player SDK，such as `AVPlayer`,`MPMoviePlayerController`,`ijkplayer`,`vlc`,`PLPlayerKit`,`KSYMediaPlayer`and so on，you can reference the `ZFAVPlayerManager`class.
+For the playerMnager,you must conform `ZFPlayerMediaPlayback` protocol,custom playermanager can supports any player SDK，such as `AVPlayer`,`MPMoviePlayerController`,`vlc`,`PLPlayerKit`,`KSYMediaPlayer`and so on，you can reference the `ZFAVPlayerManager`class.
 
 ```objc
 Class<ZFPlayerMediaPlayback> *playerManager = ...;
@@ -93,7 +88,6 @@ player.controlView = controlView;
 ![Picture effect](https://upload-images.jianshu.io/upload_images/635942-1b0e23b7f5eabd9e.jpg?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240)
 
 ## Reference
-- [ijkplayer](https://github.com/Bilibili/ijkplayer)
 - [SJVideoPlayer](https://github.com/changsanjiang/SJVideoPlayer)
 
 ## 👨🏻‍💻 Author

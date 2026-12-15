@@ -8,7 +8,6 @@
 
 #import "ZFFullScreenViewController.h"
 #import <ZFPlayer/ZFAVPlayerManager.h>
-#import <ZFPlayer/ZFIJKPlayerManager.h>
 #import <ZFPlayer/ZFPlayerControlView.h>
 #import <ZFPlayer/ZFPlayerConst.h>
 #import "ZFSmallPlayViewController.h"

@@ -36,31 +36,14 @@
  @method currentViewController
  @return Returns the topViewController in stack of topMostController.
  */
-+ (UIViewController*)zf_currentViewController;
+- (UIViewController*)zf_currentViewController;
 
 @end
 
 @implementation UIWindow (CurrentViewController)
 
-+ (UIViewController*)zf_currentViewController {
-    __block UIWindow *window;
-    if (@available(iOS 13, *)) {
-        [[UIApplication sharedApplication].connectedScenes enumerateObjectsUsingBlock:^(UIScene * _Nonnull scene, BOOL * _Nonnull scenesStop) {
-            if ([scene isKindOfClass: [UIWindowScene class]]) {
-                UIWindowScene * windowScene = (UIWindowScene *)scene;
-                [windowScene.windows enumerateObjectsUsingBlock:^(UIWindow * _Nonnull windowTemp, NSUInteger idx, BOOL * _Nonnull windowStop) {
-                    if (windowTemp.isKeyWindow) {
-                        window = windowTemp;
-                        *windowStop = YES;
-                        *scenesStop = YES;
-                    }
-                }];
-            }
-        }];
-    } else {
-        window = [[UIApplication sharedApplication].delegate window];
-    }
-    UIViewController *topViewController = [window rootViewController];
+- (UIViewController*)zf_currentViewController {
+    UIViewController *topViewController = self.rootViewController;
     while (true) {
         if (topViewController.presentedViewController) {
             topViewController = topViewController.presentedViewController;
@@ -172,7 +155,7 @@
             self.portraitViewController.presentationSize = CGSizeMake(ZFPlayerScreenWidth, ZFPlayerScreenHeight);
         }
         self.portraitViewController.fullScreenAnimation = animated;
-        [[UIWindow zf_currentViewController] presentViewController:self.portraitViewController animated:animated completion:^{
+        [[self.containerView.window zf_currentViewController] presentViewController:self.portraitViewController animated:animated completion:^{
             if (completion) completion();
         }];
     } else {

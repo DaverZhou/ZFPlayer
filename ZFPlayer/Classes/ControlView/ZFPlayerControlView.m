@@ -100,6 +100,11 @@
     return self;
 }
 
+- (void)safeAreaInsetsDidChange {
+    [super safeAreaInsetsDidChange];
+    [self setNeedsLayout];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat min_x = 0;
@@ -157,7 +162,7 @@
     self.bottomPgrogress.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
     min_x = 0;
-    min_y = iPhoneX ? 54 : 30;
+    min_y = self.safeAreaInsets.top + 10;
     min_w = 170;
     min_h = 35;
     self.volumeBrightnessView.frame = CGRectMake(min_x, min_y, min_w, min_h);

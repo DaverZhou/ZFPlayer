@@ -42,17 +42,23 @@
 
 #pragma mark - public method
 
-- (UIView *)zf_getCellForIndexPath:(NSIndexPath *)indexPath {
+- (BOOL)zf_containsIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.length < 2) return NO;
     if ([self _isTableView]) {
         UITableView *tableView = (UITableView *)self;
-        UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
-        return cell;
-    } else if ([self _isCollectionView]) {
-        UICollectionView *collectionView = (UICollectionView *)self;
-        UICollectionViewCell *cell = [collectionView cellForItemAtIndexPath:indexPath];
-        return cell;
+        return indexPath.section < tableView.numberOfSections && indexPath.row < [tableView numberOfRowsInSection:indexPath.section];
     }
-    return nil;
+    if ([self _isCollectionView]) {
+        UICollectionView *collectionView = (UICollectionView *)self;
+        return indexPath.section < collectionView.numberOfSections && indexPath.item < [collectionView numberOfItemsInSection:indexPath.section];
+    }
+    return NO;
+}
+
+- (UIView *)zf_getCellForIndexPath:(NSIndexPath *)indexPath {
+    if (![self zf_containsIndexPath:indexPath]) return nil;
+    if ([self _isTableView]) return [(UITableView *)self cellForRowAtIndexPath:indexPath];
+    return [(UICollectionView *)self cellForItemAtIndexPath:indexPath];
 }
 
 - (NSIndexPath *)zf_getIndexPathForCell:(UIView *)cell {
@@ -87,6 +93,7 @@ Scroll to indexPath with position.
                  atScrollPosition:(ZFPlayerScrollViewScrollPosition)scrollPosition
                   animateDuration:(NSTimeInterval)duration
                 completionHandler:(void (^ __nullable)(void))completionHandler {
+    if (![self zf_containsIndexPath:indexPath]) return;
     BOOL animated = duration > 0.0;
     if ([self _isTableView]) {
         UITableView *tableView = (UITableView *)self;

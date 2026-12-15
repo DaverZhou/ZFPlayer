@@ -92,7 +92,7 @@
 
 /// 移除系统音量view
 - (void)removeSystemVolumeView {
-    [[UIApplication sharedApplication].keyWindow addSubview:self.volumeView];
+    [self.window addSubview:self.volumeView];
 }
 
 - (void)updateProgress:(CGFloat)progress withVolumeBrightnessType:(ZFVolumeBrightnessType)volumeBrightnessType {

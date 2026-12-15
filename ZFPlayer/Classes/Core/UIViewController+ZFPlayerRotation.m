@@ -30,8 +30,14 @@ API_AVAILABLE(ios(13.0)) @implementation UIViewController (ZFPlayerFixSafeArea)
 
 /// Hook
 - (void)zf_setContentOverlayInsets:(UIEdgeInsets)insets andLeftMargin:(CGFloat)leftMargin rightMargin:(CGFloat)rightMargin {
-    UIWindow *keyWindow = UIApplication.sharedApplication.keyWindow;
-    UIWindow *otherWindow = self.view.window;
+    UIWindow *otherWindow = self.viewIfLoaded.window;
+    UIWindow *keyWindow = nil;
+    for (UIWindow *window in otherWindow.windowScene.windows) {
+        if (window.isKeyWindow) {
+            keyWindow = window;
+            break;
+        }
+    }
     if ([keyWindow isKindOfClass:ZFLandscapeWindow.class] && otherWindow != nil) {
         ZFLandscapeRotationManager *manager = ((ZFLandscapeWindow *)keyWindow).rotationManager;
         UIWindow *superviewWindow = manager.containerView.window;
