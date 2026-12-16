@@ -1,105 +1,78 @@
+# ZFPlayer
 
-<p align="center">
-<img src="https://upload-images.jianshu.io/upload_images/635942-092427e571756309.png?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240" alt="ZFPlayer" title="ZFPlayer" width="557"/>
-</p>
+ZFPlayer is an iOS video playback library for standalone views and scrollable lists. This maintenance fork uses AVPlayer and supports iOS 15 or later. The current published tag is [5.0.0](https://github.com/DaverZhou/ZFPlayer/tree/5.0.0).
 
-<p align="center">
-<a href="https://img.shields.io/cocoapods/v/ZFPlayer.svg"><img src="https://img.shields.io/cocoapods/v/ZFPlayer.svg"></a>
-<a href="https://img.shields.io/github/license/renzifeng/ZFPlayer.svg?style=flat"><img src="https://img.shields.io/github/license/renzifeng/ZFPlayer.svg?style=flat"></a>
-<a href="http://cocoadocs.org/docsets/ZFPlayer"><img src="https://img.shields.io/cocoapods/p/ZFPlayer.svg?style=flat"></a>
-<a href="http://weibo.com/zifeng1300"><img src="https://img.shields.io/badge/weibo-@%E4%BB%BB%E5%AD%90%E4%B8%B0-yellow.svg?style=flat"></a>
-</p>
-
-[中文说明](https://www.jianshu.com/p/90e55deb4d51)
-
-[ZFPlayer 转屏适配](https://github.com/renzifeng/ZFPlayer/wiki/%E8%BD%AC%E5%B1%8F%E9%80%82%E9%85%8D)
-
-
-Before this, you used ZFPlayer, are you worried about encapsulating avplayer instead of using or modifying the source code to support other players, the control layer is not easy to customize, and so on? In order to solve these problems, I have wrote this player template, for player SDK you can conform the `ZFPlayerMediaPlayback` protocol, for control view you can conform the `ZFPlayerMediaControl` protocol, can custom the player and control view.
-
-
-![ZFPlayer思维导图](https://upload-images.jianshu.io/upload_images/635942-e99d76498cb01afb.png?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240)
-
-## 🔨 Requirements
-
-- iOS 15 or later for the maintenance fork.
-- Xcode 15 or later for the Swift package. The Demo and package are verified with Xcode 27.2.
-
-## Installation
-
-### CocoaPods
-
-Pin the maintenance fork and select the subspecs your app uses. Use a local checkout with `:path` during development, or pin the fork to a reviewed commit with `:git` and `:commit`.
-
-```ruby
-pod 'ZFPlayer', :path => '../ZFPlayer', :subspecs => ['AVPlayer', 'ControlView']
-```
-
-The `Core` subspec remains the default and is also a dependency of `AVPlayer` and `ControlView`.
+## Install ZFPlayer
 
 ### Swift Package Manager
 
-Add `https://github.com/DaverZhou/ZFPlayer.git` in Xcode and select the `ZFPlayer` product. The package supports iOS 15 and later. Swift callers use `import ZFPlayer`, `import ZFAVPlayer`, and `import ZFControlView`. Objective-C callers can use `@import` with the same module names.
+Use Xcode 15 or later. In Xcode, choose **File → Add Package Dependencies** and enter `https://github.com/DaverZhou/ZFPlayer.git`. Select **Exact Version**, enter `5.0.0`, and add the `ZFPlayer` product to your app target.
 
-### Migrating to 5.0
+Swift imports:
 
-Raise the host deployment target to iOS 15. Apps that require older iOS versions can stay on the 4.x line.
-
-Change the removed `ZFPlayer/ijkplayer` subspec to `ZFPlayer/AVPlayer` and construct `ZFAVPlayerManager` in place of `ZFIJKPlayerManager`. `ZFPlayerController` still accepts any manager conforming to `ZFPlayerMediaPlayback`. AVPlayer does not expose `IJKFFOptions` or support arbitrary FFmpeg input. Use supported MP4 or HLS sources or supply your own playback manager.
-
-## 🐒 Usage
-
-####  ZFPlayerController
-Main classes,normal style initialization and list style initialization (tableView, collection,scrollView)
-
-Normal style initialization 
-
-```objc
-ZFPlayerController *player = [ZFPlayerController playerWithPlayerManager:playerManager containerView:containerView];
-ZFPlayerController *player = [[ZFPlayerController alloc] initwithPlayerManager:playerManager containerView:containerView];
+```swift
+import ZFPlayer
+import ZFAVPlayer
+import ZFControlView
 ```
 
-List style initialization
+Objective-C imports:
 
 ```objc
-ZFPlayerController *player = [ZFPlayerController playerWithScrollView:tableView playerManager:playerManager containerViewTag:containerViewTag];
-ZFPlayerController *player = [ZFPlayerController alloc] initWithScrollView:tableView playerManager:playerManager containerViewTag:containerViewTag];
-ZFPlayerController *player = [ZFPlayerController playerWithScrollView:scrollView playerManager:playerManager containerView:containerView];
-ZFPlayerController *player = [ZFPlayerController alloc] initWithScrollView:tableView playerManager:playerManager containerView:containerView];
+@import ZFPlayer;
+@import ZFAVPlayer;
+@import ZFControlView;
 ```
 
-#### ZFPlayerMediaPlayback
-For the playerMnager,you must conform `ZFPlayerMediaPlayback` protocol,custom playermanager can supports any player SDK，such as `AVPlayer`,`MPMoviePlayerController`,`vlc`,`PLPlayerKit`,`KSYMediaPlayer`and so on，you can reference the `ZFAVPlayerManager`class.
+### CocoaPods
+
+Add the fork URL and tag to your `Podfile`, then run `pod install`.
+
+```ruby
+pod 'ZFPlayer',
+    :git => 'https://github.com/DaverZhou/ZFPlayer.git',
+    :tag => '5.0.0',
+    :subspecs => ['AVPlayer', 'ControlView']
+```
+
+Both subspecs depend on `ZFPlayer/Core`. If you use your own playback manager and controls, omit the subspec list to install just `Core`. For CocoaPods, the headers for all selected subspecs are in the `ZFPlayer` module.
+
+## Play a video
+
+With the modules above imported, create an AVPlayer manager and attach it to your video container. Retain the controller for as long as the view needs playback. Set `videoURL` to an `NSURL` for your MP4 or HLS stream.
 
 ```objc
-Class<ZFPlayerMediaPlayback> *playerManager = ...;
+ZFAVPlayerManager *manager = [ZFAVPlayerManager new];
+self.player = [ZFPlayerController playerWithPlayerManager:manager
+                                           containerView:containerView];
+self.player.controlView = [ZFPlayerControlView new];
+self.player.assetURL = videoURL;
 ```
 
-#### ZFPlayerMediaControl
-This class is used to display the control layer, and you must conform the ZFPlayerMediaControl protocol, you can reference the `ZFPlayerControlView` class.
+For video in reusable cells, give the video container in each cell the same `containerViewTag`. Pass that tag when you create the controller, then start playback with the index path and URL for the selected video.
 
 ```objc
-UIView<ZFPlayerMediaControl> *controlView = ...;
-player.controlView = controlView;
+ZFAVPlayerManager *manager = [ZFAVPlayerManager new];
+self.player = [ZFPlayerController playerWithScrollView:tableView
+                                        playerManager:manager
+                                     containerViewTag:containerViewTag];
+self.player.controlView = [ZFPlayerControlView new];
+[self.player playTheIndexPath:indexPath assetURL:videoURL];
 ```
 
-## 📷 Screenshots
+Custom playback managers conform to `ZFPlayerMediaPlayback`. Custom control views conform to `ZFPlayerMediaControl`.
 
-![Picture effect](https://upload-images.jianshu.io/upload_images/635942-1b0e23b7f5eabd9e.jpg?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240)
+## Migrate from 4.x
 
-## Reference
-- [SJVideoPlayer](https://github.com/changsanjiang/SJVideoPlayer)
+1. Set your app's minimum deployment target to iOS 15. Keep using 4.x if you support an earlier iOS version.
+2. Replace the `ZFPlayer/ijkplayer` subspec with `ZFPlayer/AVPlayer`.
+3. Replace `ZFIJKPlayerManager` with `ZFAVPlayerManager`. You can pass the new manager to the same `ZFPlayerController` initializer.
+4. Remove `IJKFFOptions` and any FFmpeg-specific settings. Check that each stream plays with AVPlayer. For sources that require a different engine, supply a manager that conforms to `ZFPlayerMediaPlayback`.
 
-## 👨🏻‍💻 Author
+## Run the example
 
-- Weibo: [@任子丰](https://weibo.com/zifeng1300)
-- Email: zifeng1300@gmail.com
-- QQ群: 123449304
+Run `pod install` in `Example`, open `Example/ZFPlayer.xcworkspace`, and run the `ZFPlayer-Example` scheme. For a physical device, select your development team and an available bundle identifier in **Signing & Capabilities**.
 
+## License
 
-## 👮🏻 License
-
-ZFPlayer is available under the MIT license. See the LICENSE file for more info.
-
-
-
+ZFPlayer was originally created by [任子丰](https://github.com/renzifeng). It is available under the [MIT license](LICENSE).
