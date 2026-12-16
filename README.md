@@ -1,6 +1,8 @@
 # ZFPlayer
 
-ZFPlayer is an iOS video playback library for standalone views and scrollable lists. This maintenance fork uses AVPlayer and supports iOS 15 or later. The current published tag is [5.0.0](https://github.com/DaverZhou/ZFPlayer/tree/5.0.0).
+This repository is a maintenance fork of [renzifeng/ZFPlayer](https://github.com/renzifeng/ZFPlayer), the original iOS video playback library for standalone views and scrollable lists.
+
+The [5.0.0 release tag](https://github.com/DaverZhou/ZFPlayer/tree/5.0.0) adds Swift Package Manager support and continues to support CocoaPods. Use this fork's Git URL for either integration. Version 5.0.0 requires iOS 15 or later and ships with the AVPlayer backend. See [installation instructions](#install-zfplayer) and the [4.x migration guide](#migrate-from-4x).
 
 ## Install ZFPlayer
 
