@@ -1,12 +1,18 @@
 # ZFPlayer
 
+**支持使用 Swift Package Manager（SPM）导入 ZFPlayer SDK，也可使用 CocoaPods。**
+
+在 Xcode 中选择 **File → Add Package Dependencies…**，输入 `https://github.com/DaverZhou/ZFPlayer.git`，选择 **Exact Version** `5.0.0`，再把 `ZFPlayer` 产品添加到 App target。最低支持 iOS 15。
+
+[SPM 接入步骤与 import 示例](#swift-package-manager-spm) · [CocoaPods 接入步骤](#cocoapods) · [Swift 播放示例](#play-a-video)
+
 This repository is a maintenance fork of [renzifeng/ZFPlayer](https://github.com/renzifeng/ZFPlayer), the original iOS video playback library for standalone views and scrollable lists.
 
 The [5.0.0 release tag](https://github.com/DaverZhou/ZFPlayer/tree/5.0.0) adds Swift Package Manager support and continues to support CocoaPods. Use this fork's Git URL for either integration. Version 5.0.0 requires iOS 15 or later and ships with the AVPlayer backend. See [installation instructions](#install-zfplayer) and the [4.x migration guide](#migrate-from-4x).
 
 ## Install ZFPlayer
 
-### Swift Package Manager
+### Swift Package Manager (SPM)
 
 Use Xcode 15 or later. In Xcode, choose **File → Add Package Dependencies** and enter `https://github.com/DaverZhou/ZFPlayer.git`. Select **Exact Version**, enter `5.0.0`, and add the `ZFPlayer` product to your app target.
 
