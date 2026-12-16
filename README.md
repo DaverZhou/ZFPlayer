@@ -41,7 +41,21 @@ Both subspecs depend on `ZFPlayer/Core`. If you use your own playback manager an
 
 ## Play a video
 
-With the modules above imported, create an AVPlayer manager and attach it to your video container. Retain the controller for as long as the view needs playback. Set `videoURL` to an `NSURL` for your MP4 or HLS stream.
+### Standalone playback
+
+Create an AVPlayer manager and attach it to your video container. In these examples, `self.player` is a retained view controller property. Use a `URL` in Swift or an `NSURL` in Objective-C for your MP4 or HLS stream.
+
+**Swift**
+
+```swift
+let manager = ZFAVPlayerManager()
+let player = ZFPlayerController(playerManager: manager, containerView: containerView)
+player.controlView = ZFPlayerControlView()
+self.player = player
+player.assetURL = videoURL
+```
+
+**Objective-C**
 
 ```objc
 ZFAVPlayerManager *manager = [ZFAVPlayerManager new];
@@ -51,7 +65,24 @@ self.player.controlView = [ZFPlayerControlView new];
 self.player.assetURL = videoURL;
 ```
 
-For video in reusable cells, give the video container in each cell the same `containerViewTag`. Pass that tag when you create the controller, then start playback with the index path and URL for the selected video.
+### List playback
+
+Set the video container's `tag` to `containerViewTag` in each reusable cell. Create the player once for the list, then call the last line with the selected video's index path and URL whenever playback should start.
+
+**Swift**
+
+```swift
+let player = ZFPlayerController(
+    scrollView: tableView,
+    playerManager: ZFAVPlayerManager(),
+    containerViewTag: containerViewTag
+)
+player.controlView = ZFPlayerControlView()
+self.player = player
+player.playTheIndexPath(indexPath, assetURL: videoURL)
+```
+
+**Objective-C**
 
 ```objc
 ZFAVPlayerManager *manager = [ZFAVPlayerManager new];
