@@ -2,7 +2,7 @@
 
 ZFPlayer is an AVPlayer-based iOS library for standalone and list video playback. This repository is a maintenance fork of [renzifeng/ZFPlayer](https://github.com/renzifeng/ZFPlayer).
 
-Version [5.0.0](https://github.com/DaverZhou/ZFPlayer/tree/5.0.0) supports **Swift Package Manager (SPM)** and **CocoaPods**. The minimum deployment target is iOS 15.
+Version [5.0.1](https://github.com/DaverZhou/ZFPlayer/tree/5.0.1) supports **Swift Package Manager (SPM)** and **CocoaPods**. The minimum deployment target is iOS 15.
 
 ## Installation
 
@@ -12,7 +12,7 @@ Use Xcode 15 or later.
 
 1. In Xcode, open **File > Add Package Dependencies**.
 2. Enter `https://github.com/DaverZhou/ZFPlayer.git`.
-3. Set the dependency rule to **Exact Version** and enter `5.0.0`.
+3. Set the dependency rule to **Exact Version** and enter `5.0.1`.
 4. Add the `ZFPlayer` product to your app target.
 
 In Swift, import the three modules.
@@ -32,7 +32,7 @@ Add the following dependency to your app target in the `Podfile`, then run `pod 
 ```ruby
 pod 'ZFPlayer',
     :git => 'https://github.com/DaverZhou/ZFPlayer.git',
-    :tag => '5.0.0',
+    :tag => '5.0.1',
     :subspecs => ['AVPlayer', 'ControlView']
 ```
 
