@@ -110,8 +110,10 @@
 
     XCTestExpectation *rotated = [self expectationWithDescription:@"Full screen finishes"];
     UIInterfaceOrientation initialOrientation = window.windowScene.interfaceOrientation;
+    UIView *topToolView = controls.landScapeControlView.topToolView;
     [controller enterFullScreen:YES animated:YES completion:^{
         XCTAssertTrue(controller.isFullScreen);
+        XCTAssertFalse(topToolView.hidden);
         if (@available(iOS 16.0, *)) {
             XCTAssertNotEqual(manager.view.window, window);
             if (UIInterfaceOrientationIsLandscape(initialOrientation)) {
@@ -125,6 +127,11 @@
         XCTAssertEqual(manager.playerItem, item);
         [rotated fulfill];
     }];
+    if (@available(iOS 16.0, *)) {
+        if (!UIInterfaceOrientationIsLandscape(initialOrientation) && window.windowScene.interfaceOrientation == initialOrientation) {
+            XCTAssertTrue(topToolView.hidden);
+        }
+    }
     [self waitForExpectations:@[rotated] timeout:4];
     UIButton *backButton = [controls.landScapeControlView valueForKey:@"backBtn"];
     UILabel *titleLabel = [controls.landScapeControlView valueForKey:@"titleLabel"];

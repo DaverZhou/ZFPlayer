@@ -68,6 +68,11 @@ static void ZFLayoutLandscapeView(UIView *view, CGRect containerBounds, NSIntege
     }];
 }
 
+- (void)viewSafeAreaInsetsDidChange {
+    [super viewSafeAreaInsetsDidChange];
+    [self.view setNeedsLayout];
+}
+
 @end
 
 @implementation ZFLandscapeRotationManager_iOS16
@@ -159,6 +164,7 @@ static void ZFLayoutLandscapeView(UIView *view, CGRect containerBounds, NSIntege
         currentPlayer.transform = CGAffineTransformIdentity;
         currentPlayer.frame = destination.bounds;
         currentPlayer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [currentPlayer setNeedsLayout];
         [currentPlayer layoutIfNeeded];
         if (self.orientationDidChanged) self.orientationDidChanged(orientation);
         if (completion) completion();

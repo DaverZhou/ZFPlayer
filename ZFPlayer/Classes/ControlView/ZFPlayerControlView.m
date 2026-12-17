@@ -518,6 +518,7 @@
 - (void)videoPlayer:(ZFPlayerController *)videoPlayer orientationWillChange:(ZFOrientationObserver *)observer {
     self.portraitControlView.hidden = observer.isFullScreen;
     self.landScapeControlView.hidden = !observer.isFullScreen;
+    [self.landScapeControlView videoPlayer:videoPlayer orientationWillChange:observer];
     if (videoPlayer.isSmallFloatViewShow) {
         self.floatControlView.hidden = observer.isFullScreen;
         self.portraitControlView.hidden = YES;
@@ -537,7 +538,10 @@
     } else {
         [self.volumeBrightnessView addSystemVolumeView];
     }
-    [self.landScapeControlView videoPlayer:videoPlayer orientationWillChange:observer];
+}
+
+- (void)videoPlayer:(ZFPlayerController *)videoPlayer orientationDidChanged:(ZFOrientationObserver *)observer {
+    [self.landScapeControlView videoPlayer:videoPlayer orientationDidChanged:observer];
 }
 
 /// 锁定旋转方向

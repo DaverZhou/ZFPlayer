@@ -57,6 +57,7 @@
 @property (nonatomic, strong) UIButton *lockBtn;
 
 @property (nonatomic, assign) BOOL isShow;
+@property (nonatomic, strong, nullable) NSValue *transitionSafeAreaInsets;
 
 @property (nonatomic, assign) NSUInteger seekRequest;
 
@@ -99,9 +100,11 @@
 - (UIEdgeInsets)controlSafeAreaInsets {
     UIWindow *window = self.window;
     if (![window isKindOfClass:ZFLandscapeWindow.class]) return self.safeAreaInsets;
+    return [self landscapeSafeAreaInsetsForView:self window:(ZFLandscapeWindow *)window];
+}
 
-    // A manually rotated player needs the window's safe area in control coordinates.
-    ZFLandscapeRotationManager *rotation = ((ZFLandscapeWindow *)window).rotationManager;
+- (UIEdgeInsets)landscapeSafeAreaInsetsForView:(UIView *)view window:(ZFLandscapeWindow *)window {
+    ZFLandscapeRotationManager *rotation = window.rotationManager;
     CGRect windowSafeBounds = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
     UIWindow *sourceWindow = rotation.containerView.window;
     if (sourceWindow && sourceWindow.windowScene == window.windowScene) {
@@ -110,13 +113,14 @@
         CGRect safeBoundsInWindow = [window convertRect:sourceSafeBounds fromWindow:sourceWindow];
         windowSafeBounds = CGRectIntersection(windowSafeBounds, safeBoundsInWindow);
     }
-    CGRect safeFrame = [self convertRect:windowSafeBounds fromView:window];
-    CGRect safeBounds = CGRectIntersection(self.bounds, safeFrame);
-    if (CGRectIsEmpty(safeBounds)) return self.safeAreaInsets;
-    return UIEdgeInsetsMake(CGRectGetMinY(safeBounds) - CGRectGetMinY(self.bounds),
-                            CGRectGetMinX(safeBounds) - CGRectGetMinX(self.bounds),
-                            CGRectGetMaxY(self.bounds) - CGRectGetMaxY(safeBounds),
-                            CGRectGetMaxX(self.bounds) - CGRectGetMaxX(safeBounds));
+    CGRect bounds = view.bounds;
+    CGRect safeFrame = [view convertRect:windowSafeBounds fromView:window];
+    CGRect safeBounds = CGRectIntersection(bounds, safeFrame);
+    if (CGRectIsEmpty(safeBounds)) return view.safeAreaInsets;
+    return UIEdgeInsetsMake(CGRectGetMinY(safeBounds) - CGRectGetMinY(bounds),
+                            CGRectGetMinX(safeBounds) - CGRectGetMinX(bounds),
+                            CGRectGetMaxY(bounds) - CGRectGetMaxY(safeBounds),
+                            CGRectGetMaxX(bounds) - CGRectGetMaxX(safeBounds));
 }
 
 - (void)layoutSubviews {
@@ -129,30 +133,30 @@
     CGFloat min_view_h = self.bounds.size.height;
     
     UIEdgeInsets safe = [self controlSafeAreaInsets];
+    UIEdgeInsets topSafe = self.transitionSafeAreaInsets ? self.transitionSafeAreaInsets.UIEdgeInsetsValue : safe;
     CGFloat min_margin = 9;
     
     min_x = 0;
     min_y = 0;
     min_w = min_view_w;
-    min_h = 80 + safe.top;
+    min_h = 80 + topSafe.top;
     self.topToolView.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
-    min_x = 0;
-    min_y = safe.top;
-    min_x = safe.left;
-    min_w = MAX(0, min_view_w - safe.left - safe.right);
+    min_x = topSafe.left;
+    min_y = topSafe.top;
+    min_w = MAX(0, min_view_w - topSafe.left - topSafe.right);
     min_h = 20;
     self.statusBarView.frame = CGRectMake(min_x, min_y, min_w, min_h);
 
-    min_x = safe.left + 15;
-    min_y = self.showCustomStatusBar ? self.statusBarView.zf_bottom : safe.top + 10;
+    min_x = topSafe.left + 15;
+    min_y = self.showCustomStatusBar ? self.statusBarView.zf_bottom : topSafe.top + 10;
     min_w = 40;
     min_h = 40;
     self.backBtn.frame = CGRectMake(min_x, min_y, min_w, min_h);
     
     min_x = self.backBtn.zf_right + 5;
     min_y = 0;
-    min_w = MAX(0, min_view_w - min_x - safe.right - 15) ;
+    min_w = MAX(0, min_view_w - min_x - topSafe.right - 15);
     min_h = 30;
     self.titleLabel.frame = CGRectMake(min_x, min_y, min_w, min_h);
     self.titleLabel.zf_centerY = self.backBtn.zf_centerY;
@@ -372,6 +376,27 @@
 
 /// 视频view即将旋转
 - (void)videoPlayer:(ZFPlayerController *)videoPlayer orientationWillChange:(ZFOrientationObserver *)observer {
+    self.transitionSafeAreaInsets = nil;
+    self.topToolView.hidden = NO;
+    if (@available(iOS 16.0, *)) {
+        if (observer.isFullScreen && observer.fullScreenMode != ZFFullScreenModePortrait) {
+            UIView *target = observer.fullScreenContainerView;
+            UIWindow *window = target.window;
+            if ([window isKindOfClass:ZFLandscapeWindow.class] && self.window != window) {
+                // Only reuse target geometry once both windows are in the target orientation.
+                if (window.windowScene.interfaceOrientation == observer.currentOrientation &&
+                    CGSizeEqualToSize(self.window.bounds.size, window.bounds.size) &&
+                    !window.rootViewController.transitionCoordinator) {
+                    [window layoutIfNeeded];
+                    if (CGSizeEqualToSize(target.bounds.size, window.bounds.size)) {
+                        UIEdgeInsets insets = [self landscapeSafeAreaInsetsForView:target window:(ZFLandscapeWindow *)window];
+                        self.transitionSafeAreaInsets = [NSValue valueWithUIEdgeInsets:insets];
+                    }
+                }
+                self.topToolView.hidden = self.transitionSafeAreaInsets == nil;
+            }
+        }
+    }
     if (self.showCustomStatusBar) {
         if (self.hidden) {
             [self.statusBarView destoryTimer];
@@ -379,6 +404,15 @@
             [self.statusBarView startTimer];
         }
     }
+}
+
+- (void)videoPlayer:(ZFPlayerController *)videoPlayer orientationDidChanged:(ZFOrientationObserver *)observer {
+    self.transitionSafeAreaInsets = nil;
+    [UIView performWithoutAnimation:^{
+        [self setNeedsLayout];
+        [self layoutIfNeeded];
+        self.topToolView.hidden = NO;
+    }];
 }
 
 - (void)videoPlayer:(ZFPlayerController *)videoPlayer currentTime:(NSTimeInterval)currentTime totalTime:(NSTimeInterval)totalTime {
