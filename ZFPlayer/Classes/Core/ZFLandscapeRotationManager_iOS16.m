@@ -100,11 +100,17 @@ static void ZFLayoutLandscapeView(UIView *view, CGRect containerBounds, NSIntege
 
     if (!enteringFullscreen) {
         player.autoresizingMask = UIViewAutoresizingNone;
-        if (alreadyInFullscreenContainer) {
-            NSInteger turns = ZFQuarterTurns(fullscreenController.playerOrientation) - sceneTurns;
-            ZFLayoutLandscapeView(player, sourceBounds, turns);
+        if (alreadyInFullscreenContainer && sourceWindow && player.window) {
+            // Windows in the same scene can use different coordinate orientations during the handoff.
+            CGPoint midpoint = CGPointMake(CGRectGetMidX(player.bounds), CGRectGetMidY(player.bounds));
+            CGPoint center = [player convertPoint:midpoint toView:sourceWindow];
+            CGPoint right = [player convertPoint:CGPointMake(midpoint.x + 1, midpoint.y) toView:sourceWindow];
+            [sourceWindow addSubview:player];
+            player.center = center;
+            player.transform = CGAffineTransformMakeRotation(atan2(right.y - center.y, right.x - center.x));
+        } else if (player) {
+            [sourceWindow addSubview:player];
         }
-        if (player) [sourceWindow addSubview:player];
         [sourceWindow makeKeyAndVisible];
         self.window.hidden = YES;
     } else if (!alreadyInFullscreenContainer) {

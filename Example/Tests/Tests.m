@@ -156,10 +156,21 @@
         [controlsShownAgain fulfill];
     });
     [self waitForExpectations:@[controlsShownAgain] timeout:2];
+    if (@available(iOS 16.0, *)) {
+        UIView *playerView = manager.view;
+        CGPoint origin = [playerView convertPoint:CGPointZero toView:window];
+        CGPoint right = [playerView convertPoint:CGPointMake(1, 0) toView:window];
+        controller.orientationWillChange = ^(ZFPlayerController *player, BOOL fullScreen) {
+            if (fullScreen) return;
+            XCTAssertEqual(playerView.window, window);
+            XCTAssertEqualWithAccuracy(playerView.transform.a, right.x - origin.x, 0.01);
+            XCTAssertEqualWithAccuracy(playerView.transform.b, right.y - origin.y, 0.01);
+        };
+    }
     XCTestExpectation *returned = [self expectationWithDescription:@"Inline playback returns"];
     controller.orientationDidChanged = ^(ZFPlayerController *player, BOOL fullScreen) {
         if (fullScreen) return;
-        XCTAssertFalse(controller.isFullScreen);
+        XCTAssertFalse(player.isFullScreen);
         XCTAssertEqual(manager.view.superview, container);
         XCTAssertTrue(CGAffineTransformIsIdentity(manager.view.transform));
         XCTAssertTrue(CGRectEqualToRect(manager.view.frame, container.bounds));
@@ -169,6 +180,7 @@
     };
     [backButton sendActionsForControlEvents:UIControlEventTouchUpInside];
     [self waitForExpectations:@[returned] timeout:4];
+    controller.orientationWillChange = nil;
     controller.orientationDidChanged = nil;
     [controller stop];
     [container removeFromSuperview];
