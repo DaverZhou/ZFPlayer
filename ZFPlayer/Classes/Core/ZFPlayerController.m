@@ -965,7 +965,10 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
         orientationObserver.orientationDidChanged = ^(ZFOrientationObserver * _Nonnull observer, BOOL isFullScreen) {
             @zf_strongify(self)
             if (!isFullScreen && self.playingIndexPath && self.currentPlayerManager.isPreparedToPlay) {
-                [self addPlayerViewToCell];
+                UIView *cell = [self.scrollView zf_getCellForIndexPath:self.playingIndexPath];
+                UIView *container = [cell viewWithTag:self.containerViewTag];
+                // Keep playback in its current container while the detail page covers the list.
+                if (container.window) [self addPlayerViewToCell];
             }
             if (self.orientationDidChanged) self.orientationDidChanged(self, isFullScreen);
             if ([self.controlView respondsToSelector:@selector(videoPlayer:orientationDidChanged:)]) {
