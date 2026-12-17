@@ -28,8 +28,10 @@
 #import "ZFPlayerStatusBar.h"
 #if __has_include(<ZFPlayer/ZFPlayer.h>)
 #import <ZFPlayer/ZFPlayerConst.h>
+#import <ZFPlayer/ZFLandscapeRotationManager.h>
 #else
 #import "ZFPlayerConst.h"
+#import "ZFLandscapeRotationManager.h"
 #endif
 
 @interface ZFLandScapeControlView () <ZFSliderViewDelegate>
@@ -89,6 +91,35 @@
     [self setNeedsLayout];
 }
 
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [self setNeedsLayout];
+}
+
+- (UIEdgeInsets)controlSafeAreaInsets {
+    UIWindow *window = self.window;
+    if (![window isKindOfClass:ZFLandscapeWindow.class]) return self.safeAreaInsets;
+
+    // A manually rotated player needs the window's safe area in control coordinates.
+    ZFLandscapeRotationManager *rotation = ((ZFLandscapeWindow *)window).rotationManager;
+    CGRect windowSafeBounds = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
+    UIWindow *sourceWindow = rotation.containerView.window;
+    if (sourceWindow && sourceWindow.windowScene == window.windowScene &&
+        rotation.currentOrientation != window.windowScene.interfaceOrientation) {
+        // The source window preserves the portrait status-bar inset while controls hide it in fullscreen.
+        CGRect sourceSafeBounds = UIEdgeInsetsInsetRect(sourceWindow.bounds, sourceWindow.safeAreaInsets);
+        CGRect safeBoundsInWindow = [window convertRect:sourceSafeBounds fromWindow:sourceWindow];
+        windowSafeBounds = CGRectIntersection(windowSafeBounds, safeBoundsInWindow);
+    }
+    CGRect safeFrame = [self convertRect:windowSafeBounds fromView:window];
+    CGRect safeBounds = CGRectIntersection(self.bounds, safeFrame);
+    if (CGRectIsEmpty(safeBounds)) return self.safeAreaInsets;
+    return UIEdgeInsetsMake(CGRectGetMinY(safeBounds) - CGRectGetMinY(self.bounds),
+                            CGRectGetMinX(safeBounds) - CGRectGetMinX(self.bounds),
+                            CGRectGetMaxY(self.bounds) - CGRectGetMaxY(safeBounds),
+                            CGRectGetMaxX(self.bounds) - CGRectGetMaxX(safeBounds));
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat min_x = 0;
@@ -98,7 +129,7 @@
     CGFloat min_view_w = self.bounds.size.width;
     CGFloat min_view_h = self.bounds.size.height;
     
-    UIEdgeInsets safe = self.safeAreaInsets;
+    UIEdgeInsets safe = [self controlSafeAreaInsets];
     CGFloat min_margin = 9;
     
     min_x = 0;
@@ -172,7 +203,7 @@
         self.bottomToolView.zf_y = self.zf_height;
         self.lockBtn.zf_left = -self.lockBtn.zf_width - 7;
     } else {
-        self.lockBtn.zf_left = self.safeAreaInsets.left + 18;
+        self.lockBtn.zf_left = safe.left + 18;
         if (self.player.isLockedScreen) {
             self.topToolView.zf_y = -self.topToolView.zf_height;
             self.bottomToolView.zf_y = self.zf_height;
@@ -294,6 +325,8 @@
 - (void)showControlView {
     self.lockBtn.alpha               = 1;
     self.isShow                      = YES;
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
     if (self.player.isLockedScreen) {
         self.topToolView.zf_y        = -self.topToolView.zf_height;
         self.bottomToolView.zf_y     = self.zf_height;
@@ -301,7 +334,7 @@
         self.topToolView.zf_y        = 0;
         self.bottomToolView.zf_y     = self.zf_height - self.bottomToolView.zf_height;
     }
-    self.lockBtn.zf_left             = self.safeAreaInsets.left + 18;
+    self.lockBtn.zf_left             = [self controlSafeAreaInsets].left + 18;
     self.player.statusBarHidden      = NO;
     if (self.player.isLockedScreen) {
         self.topToolView.alpha       = 0;

@@ -16,6 +16,11 @@
 #import <ZFPlayer/ZFPlayerNotification.h>
 #import <ZFPlayer/ZFLandscapeRotationManager_iOS15.h>
 
+@interface ZFPlayerControlView (FullscreenTests)
+- (void)showControlViewWithAnimated:(BOOL)animated;
+- (void)hideControlViewWithAnimated:(BOOL)animated;
+@end
+
 @interface PlaybackTableDataSource : NSObject <UITableViewDataSource>
 @end
 
@@ -86,7 +91,11 @@
     [window.rootViewController.view addSubview:container];
     ZFAVPlayerManager *manager = [ZFAVPlayerManager new];
     ZFPlayerController *controller = [[ZFPlayerController alloc] initWithPlayerManager:manager containerView:container];
-    controller.controlView = [ZFPlayerControlView new];
+    ZFPlayerControlView *controls = [ZFPlayerControlView new];
+    controls.prepareShowControlView = YES;
+    controls.showCustomStatusBar = YES;
+    controls.autoHiddenTimeInterval = 10;
+    controller.controlView = controls;
     XCTestExpectation *playing = [self expectationWithDescription:@"Visible playback advances"];
     controller.playerPlayTimeChanged = ^(id<ZFPlayerMediaPlayback> player, NSTimeInterval time, NSTimeInterval duration) {
         if (time > 0.2 && manager.avPlayerLayer.readyForDisplay) [playing fulfill];
@@ -96,6 +105,8 @@
     [self waitForExpectations:@[playing] timeout:6];
     controller.playerPlayTimeChanged = nil;
     AVPlayerItem *item = manager.playerItem;
+    [controls showTitle:@"Fullscreen playback" coverImage:[UIImage new] fullScreenMode:ZFFullScreenModeLandscape];
+    [controls showControlViewWithAnimated:NO];
 
     XCTestExpectation *rotated = [self expectationWithDescription:@"Full screen finishes"];
     [controller rotateToOrientation:UIInterfaceOrientationLandscapeRight animated:YES completion:^{
@@ -110,23 +121,55 @@
         [rotated fulfill];
     }];
     [self waitForExpectations:@[rotated] timeout:4];
+    UIButton *backButton = [controls.landScapeControlView valueForKey:@"backBtn"];
+    UILabel *titleLabel = [controls.landScapeControlView valueForKey:@"titleLabel"];
     // Upstream #1355 reported that full screen immediately reverted to portrait.
     XCTestExpectation *stayedLandscape = [self expectationWithDescription:@"Full screen remains active after rotation"];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         XCTAssertTrue(controller.isFullScreen);
         XCTAssertEqual(manager.playerItem, item);
+        UIView *playerView = manager.view;
+        XCTAssertGreaterThan(CGRectGetWidth(playerView.bounds), CGRectGetHeight(playerView.bounds));
+        CGRect frameInWindow = [playerView convertRect:playerView.bounds toView:playerView.window];
+        XCTAssertEqualWithAccuracy(CGRectGetWidth(frameInWindow), CGRectGetWidth(playerView.window.bounds), 1);
+        XCTAssertEqualWithAccuracy(CGRectGetHeight(frameInWindow), CGRectGetHeight(playerView.window.bounds), 1);
         [stayedLandscape fulfill];
     });
     [self waitForExpectations:@[stayedLandscape] timeout:3];
+
+    UIWindow *fullscreenWindow = manager.view.window;
+    CGRect safeBounds = UIEdgeInsetsInsetRect(fullscreenWindow.bounds, fullscreenWindow.safeAreaInsets);
+    CGRect initialBackFrame = [backButton convertRect:backButton.bounds toView:fullscreenWindow];
+    CGRect initialTitleFrame = [titleLabel convertRect:titleLabel.bounds toView:fullscreenWindow];
+    XCTAssertTrue(CGRectContainsRect(safeBounds, initialBackFrame));
+    XCTAssertTrue(CGRectContainsRect(safeBounds, initialTitleFrame));
+
+    [controls hideControlViewWithAnimated:NO];
+    XCTestExpectation *controlsShownAgain = [self expectationWithDescription:@"Fullscreen controls reopen in the same position"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{
+        [controls showControlViewWithAnimated:NO];
+        CGPoint backCenter = CGPointMake(CGRectGetMidX(backButton.bounds), CGRectGetMidY(backButton.bounds));
+        CGPoint tap = [backButton convertPoint:backCenter toView:fullscreenWindow];
+        XCTAssertTrue(CGRectEqualToRect(initialBackFrame, [backButton convertRect:backButton.bounds toView:fullscreenWindow]));
+        XCTAssertTrue(CGRectEqualToRect(initialTitleFrame, [titleLabel convertRect:titleLabel.bounds toView:fullscreenWindow]));
+        XCTAssertEqual([fullscreenWindow hitTest:tap withEvent:nil], backButton);
+        [controlsShownAgain fulfill];
+    });
+    [self waitForExpectations:@[controlsShownAgain] timeout:2];
     XCTestExpectation *returned = [self expectationWithDescription:@"Inline playback returns"];
-    [controller rotateToOrientation:UIInterfaceOrientationPortrait animated:YES completion:^{
+    controller.orientationDidChanged = ^(ZFPlayerController *player, BOOL fullScreen) {
+        if (fullScreen) return;
         XCTAssertFalse(controller.isFullScreen);
         XCTAssertEqual(manager.view.superview, container);
+        XCTAssertTrue(CGAffineTransformIsIdentity(manager.view.transform));
+        XCTAssertTrue(CGRectEqualToRect(manager.view.frame, container.bounds));
         XCTAssertEqual(manager.playerItem, item);
         XCTAssertTrue(window.isKeyWindow);
         [returned fulfill];
-    }];
+    };
+    [backButton sendActionsForControlEvents:UIControlEventTouchUpInside];
     [self waitForExpectations:@[returned] timeout:4];
+    controller.orientationDidChanged = nil;
     [controller stop];
     [container removeFromSuperview];
 }

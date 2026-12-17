@@ -24,12 +24,58 @@
 
 #import "ZFLandscapeRotationManager_iOS16.h"
 
+static NSInteger ZFQuarterTurns(UIInterfaceOrientation orientation) {
+    switch (orientation) {
+        case UIInterfaceOrientationLandscapeLeft: return -1;
+        case UIInterfaceOrientationLandscapeRight: return 1;
+        case UIInterfaceOrientationPortraitUpsideDown: return 2;
+        default: return 0;
+    }
+}
+
+static void ZFLayoutLandscapeView(UIView *view, CGRect containerBounds, NSInteger turns) {
+    CGSize size = containerBounds.size;
+    if (turns % 2 != 0) size = CGSizeMake(size.height, size.width);
+    view.bounds = (CGRect){ CGPointZero, size };
+    view.center = CGPointMake(CGRectGetMidX(containerBounds), CGRectGetMidY(containerBounds));
+    view.transform = CGAffineTransformMakeRotation(turns * M_PI_2);
+}
+
+@interface ZFLandscapeFullscreenViewController : ZFLandscapeViewController
+@property (nonatomic, strong) UIView *playerContainer;
+@property (nonatomic) UIInterfaceOrientation playerOrientation;
+@end
+
+@implementation ZFLandscapeFullscreenViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.playerContainer = [UIView new];
+    [self.view addSubview:self.playerContainer];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    // The scene can stay in portrait even when the player enters landscape fullscreen.
+    NSInteger turns = ZFQuarterTurns(self.playerOrientation) - ZFQuarterTurns(self.view.window.windowScene.interfaceOrientation);
+    ZFLayoutLandscapeView(self.playerContainer, self.view.bounds, turns);
+}
+
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        [self.view setNeedsLayout];
+    }];
+}
+
+@end
+
 @implementation ZFLandscapeRotationManager_iOS16
 @synthesize landscapeViewController = _landscapeViewController;
 
 - (ZFLandscapeViewController *)landscapeViewController {
     if (!_landscapeViewController) {
-        _landscapeViewController = [[ZFLandscapeViewController alloc] init];
+        _landscapeViewController = [[ZFLandscapeFullscreenViewController alloc] init];
     }
     return _landscapeViewController;
 }
@@ -43,92 +89,81 @@
 
 - (void)interfaceOrientation:(UIInterfaceOrientation)orientation completion:(void(^ __nullable)(void))completion {
     [super interfaceOrientation:orientation completion:completion];
-    UIInterfaceOrientation fromOrientation = [self getCurrentOrientation];
-    UIInterfaceOrientation toOrientation = orientation;
-    
+    ZFLandscapeFullscreenViewController *fullscreenController = (ZFLandscapeFullscreenViewController *)self.landscapeViewController;
+    UIView *player = self.contentView;
     UIWindow *sourceWindow = self.containerView.window;
-    CGRect sourceFrame = [self.containerView convertRect:self.containerView.bounds toView:sourceWindow];
-    CGRect screenBounds = sourceWindow ? sourceWindow.bounds : self.window.bounds;
-    CGFloat maxSize = MAX(screenBounds.size.width, screenBounds.size.height);
-    CGFloat minSize = MIN(screenBounds.size.width, screenBounds.size.height);
-  
-    self.contentView.autoresizingMask = UIViewAutoresizingNone;
-    if (toOrientation == UIInterfaceOrientationPortrait) {
-        self.contentView.bounds = CGRectMake(0, 0, maxSize, minSize);
-        self.contentView.center = CGPointMake(minSize * 0.5, maxSize * 0.5);
-        self.contentView.transform = [self getRotationTransform:fromOrientation];
-        [sourceWindow addSubview:self.contentView];
-        [sourceWindow makeKeyAndVisible];
-        [self.contentView layoutIfNeeded];
-        self.window.hidden = YES;
-    } else if (fromOrientation == UIInterfaceOrientationPortrait || self.contentView.superview != self.landscapeViewController.view) {
-        self.contentView.frame = sourceFrame;
-        [sourceWindow addSubview:self.contentView];
-        [self.contentView layoutIfNeeded];
-        if (!self.window.isKeyWindow) {
-            self.window.hidden = NO;
-            [self.window makeKeyAndVisible];
-        }
-    }
-    [self setNeedsUpdateOfSupportedInterfaceOrientations];
+    CGRect sourceBounds = sourceWindow.bounds;
+    CGRect inlineFrame = [self.containerView convertRect:self.containerView.bounds toView:sourceWindow];
+    BOOL enteringFullscreen = UIInterfaceOrientationIsLandscape(orientation);
+    BOOL alreadyInFullscreenContainer = player.superview == fullscreenController.playerContainer && player.superview != nil;
+    NSInteger sceneTurns = ZFQuarterTurns(sourceWindow.windowScene.interfaceOrientation);
 
-    CGRect rotationBounds = CGRectZero;
-    CGPoint rotationCenter = CGPointZero;
-    
-    if (UIInterfaceOrientationIsLandscape(toOrientation)) {
-        rotationBounds = CGRectMake(0, 0, maxSize, minSize);
-        rotationCenter = (fromOrientation == UIInterfaceOrientationPortrait || self.contentView.superview != self.landscapeViewController.view) ? CGPointMake(minSize * 0.5,  maxSize * 0.5): CGPointMake(maxSize * 0.5, minSize * 0.5);
+    if (!enteringFullscreen) {
+        player.autoresizingMask = UIViewAutoresizingNone;
+        if (alreadyInFullscreenContainer) {
+            NSInteger turns = ZFQuarterTurns(fullscreenController.playerOrientation) - sceneTurns;
+            ZFLayoutLandscapeView(player, sourceBounds, turns);
+        }
+        if (player) [sourceWindow addSubview:player];
+        [sourceWindow makeKeyAndVisible];
+        self.window.hidden = YES;
+    } else if (!alreadyInFullscreenContainer) {
+        fullscreenController.playerOrientation = orientation;
+        player.autoresizingMask = UIViewAutoresizingNone;
+        player.transform = CGAffineTransformIdentity;
+        player.frame = inlineFrame;
+        [sourceWindow addSubview:player];
+        [self.window makeKeyAndVisible];
     }
-    
-    // transform
-    CGAffineTransform rotationTransform = CGAffineTransformIdentity;
-    if (fromOrientation == UIInterfaceOrientationPortrait) {
-        rotationTransform = [self getRotationTransform:toOrientation];
-    }
-    
-    self.currentOrientation = toOrientation;
-    if (self.orientationWillChange) self.orientationWillChange(toOrientation);
-    if (self.disableAnimations) {
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-    }
+    [player layoutIfNeeded];
+    self.currentOrientation = orientation;
+    [self setNeedsUpdateOfSupportedInterfaceOrientations];
+    if (self.orientationWillChange) self.orientationWillChange(orientation);
+
     [UIView animateWithDuration:self.disableAnimations ? 0 : 0.3 animations:^{
-        if (toOrientation == UIInterfaceOrientationPortrait) {
-            [self.contentView setTransform:rotationTransform];
-            self.contentView.frame = sourceFrame;
+        if (!enteringFullscreen) {
+            player.transform = CGAffineTransformIdentity;
+            player.frame = inlineFrame;
+        } else if (alreadyInFullscreenContainer) {
+            fullscreenController.playerOrientation = orientation;
+            [fullscreenController.view setNeedsLayout];
+            [fullscreenController.view layoutIfNeeded];
         } else {
-            [self.contentView setTransform:rotationTransform];
-            [self.contentView setBounds:rotationBounds];
-            [self.contentView setCenter:rotationCenter];
+            NSInteger turns = ZFQuarterTurns(orientation) - sceneTurns;
+            ZFLayoutLandscapeView(player, sourceBounds, turns);
         }
-        [self.contentView layoutIfNeeded];
+        [player layoutIfNeeded];
     } completion:^(BOOL finished) {
-        if (self.disableAnimations) {
-            [CATransaction commit];
-        }
-        if (self.currentOrientation != toOrientation) {
+        if (self.currentOrientation != orientation) {
             if (completion) completion();
             return;
         }
-        self.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        if (toOrientation == UIInterfaceOrientationPortrait) {
-            [self.containerView addSubview:self.contentView];
-            self.contentView.frame = self.containerView.bounds;
-        } else {
-            [self setNeedsUpdateOfSupportedInterfaceOrientations];
-            self.contentView.transform = CGAffineTransformIdentity;
-            [self.landscapeViewController.view addSubview:self.contentView];
-            self.contentView.frame = self.window.bounds;
-            [self.contentView layoutIfNeeded];
+        UIView *destination = self.containerView;
+        if (enteringFullscreen) {
+            fullscreenController.playerOrientation = orientation;
+            destination = self.fullScreenContainerView;
+            [fullscreenController.view setNeedsLayout];
+            [fullscreenController.view layoutIfNeeded];
         }
-        if (self.orientationDidChanged) self.orientationDidChanged(toOrientation);
+        // Playback can replace the content view while the transition is running.
+        UIView *currentPlayer = self.contentView;
+        if (currentPlayer && currentPlayer.superview != destination) {
+            [destination addSubview:currentPlayer];
+        }
+        currentPlayer.transform = CGAffineTransformIdentity;
+        currentPlayer.frame = destination.bounds;
+        currentPlayer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [currentPlayer layoutIfNeeded];
+        if (self.orientationDidChanged) self.orientationDidChanged(orientation);
         if (completion) completion();
     }];
 }
 
 
 - (UIView *)fullScreenContainerView {
-    return self.landscapeViewController.view;
+    ZFLandscapeFullscreenViewController *fullscreenController = (ZFLandscapeFullscreenViewController *)self.landscapeViewController;
+    [fullscreenController loadViewIfNeeded];
+    return fullscreenController.playerContainer;
 }
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientationsForWindow:(nullable UIWindow *)window {
@@ -136,16 +171,6 @@
         return 1 << self.currentOrientation;
     }
     return UIInterfaceOrientationMaskPortrait;
-}
-
-- (CGAffineTransform)getRotationTransform:(UIInterfaceOrientation)orientation {
-    CGAffineTransform rotationTransform = CGAffineTransformIdentity;
-    if (orientation == UIInterfaceOrientationLandscapeLeft) {
-        rotationTransform = CGAffineTransformMakeRotation(-M_PI_2);
-    } else if (orientation == UIInterfaceOrientationLandscapeRight) {
-        rotationTransform = CGAffineTransformMakeRotation(M_PI_2);
-    }
-    return rotationTransform;
 }
 
 @end
