@@ -104,9 +104,8 @@
     ZFLandscapeRotationManager *rotation = ((ZFLandscapeWindow *)window).rotationManager;
     CGRect windowSafeBounds = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
     UIWindow *sourceWindow = rotation.containerView.window;
-    if (sourceWindow && sourceWindow.windowScene == window.windowScene &&
-        rotation.currentOrientation != window.windowScene.interfaceOrientation) {
-        // The source window preserves the portrait status-bar inset while controls hide it in fullscreen.
+    if (sourceWindow && sourceWindow.windowScene == window.windowScene) {
+        // The source window preserves the status-bar inset while controls hide it in fullscreen.
         CGRect sourceSafeBounds = UIEdgeInsetsInsetRect(sourceWindow.bounds, sourceWindow.safeAreaInsets);
         CGRect safeBoundsInWindow = [window convertRect:sourceSafeBounds fromWindow:sourceWindow];
         windowSafeBounds = CGRectIntersection(windowSafeBounds, safeBoundsInWindow);

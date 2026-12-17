@@ -174,8 +174,14 @@
     if (self.fullScreenMode == ZFFullScreenModePortrait) {
         [self enterPortraitFullScreen:fullScreen animated:animated completion:completion];
     } else {
-        UIInterfaceOrientation orientation = UIInterfaceOrientationUnknown;
-        orientation = fullScreen? UIInterfaceOrientationLandscapeRight : UIInterfaceOrientationPortrait;
+        UIInterfaceOrientation orientation = UIInterfaceOrientationPortrait;
+        if (fullScreen) {
+            orientation = UIInterfaceOrientationLandscapeRight;
+            UIInterfaceOrientation current = [self.landscapeRotationManager getCurrentOrientation];
+            if (UIInterfaceOrientationIsLandscape(current) && [self.landscapeRotationManager isSuppprtInterfaceOrientation:current]) {
+                orientation = current;
+            }
+        }
         [self rotateToOrientation:orientation animated:animated completion:completion];
     }
 }

@@ -933,13 +933,7 @@ static NSMutableDictionary <NSString* ,NSNumber *> *_zfPlayRecords;
 }
 
 - (void)enterFullScreen:(BOOL)fullScreen animated:(BOOL)animated completion:(void (^ _Nullable)(void))completion {
-    if (self.orientationObserver.fullScreenMode == ZFFullScreenModePortrait) {
-        [self.orientationObserver enterPortraitFullScreen:fullScreen animated:animated completion:completion];
-    } else {
-        UIInterfaceOrientation orientation = UIInterfaceOrientationUnknown;
-        orientation = fullScreen? UIInterfaceOrientationLandscapeRight : UIInterfaceOrientationPortrait;
-        [self.orientationObserver rotateToOrientation:orientation animated:animated completion:completion];
-    }
+    [self.orientationObserver enterFullScreen:fullScreen animated:animated completion:completion];
 }
 
 - (void)enterFullScreen:(BOOL)fullScreen animated:(BOOL)animated {

@@ -109,10 +109,15 @@
     [controls showControlViewWithAnimated:NO];
 
     XCTestExpectation *rotated = [self expectationWithDescription:@"Full screen finishes"];
-    [controller rotateToOrientation:UIInterfaceOrientationLandscapeRight animated:YES completion:^{
+    UIInterfaceOrientation initialOrientation = window.windowScene.interfaceOrientation;
+    [controller enterFullScreen:YES animated:YES completion:^{
         XCTAssertTrue(controller.isFullScreen);
         if (@available(iOS 16.0, *)) {
             XCTAssertNotEqual(manager.view.window, window);
+            if (UIInterfaceOrientationIsLandscape(initialOrientation)) {
+                XCTAssertEqual(controller.orientationObserver.currentOrientation, initialOrientation);
+                XCTAssertTrue(CGAffineTransformIsIdentity(manager.view.superview.transform));
+            }
         } else {
             XCTAssertEqual(manager.view.window, window);
         }
